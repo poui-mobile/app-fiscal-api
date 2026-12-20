@@ -15,6 +15,7 @@ export type NfseEmissionResponse = {
   protocolo: string;
   modoSimulado: boolean;
   endpointUtilizado: string;
+  xmlTransmissao: string;
   rawResponse?: unknown;
 };
 
@@ -162,6 +163,7 @@ export async function emitirNfseNacional(
       protocolo: `SIM-${environment.name.toUpperCase()}-${Date.now()}`,
       modoSimulado: true,
       endpointUtilizado: endpoint,
+      xmlTransmissao: dpsXml,
     };
   }
 
@@ -182,6 +184,7 @@ export async function emitirNfseNacional(
       typeof data?.idDps === "string" ? data.idDps : `SEFIN-${Date.now()}`,
     modoSimulado: false,
     endpointUtilizado: endpoint,
+    xmlTransmissao: dpsXml,
     rawResponse: data,
   };
 }

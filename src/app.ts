@@ -133,6 +133,7 @@ app.post("/api/notas/:id/emitir", async (c) => {
       chaveAcesso: emission.chaveAcesso,
       protocolo: emission.protocolo,
       modoSimulado: emission.modoSimulado,
+      xmlTransmissao: emission.xmlTransmissao,
     });
     return c.json({ ok: true, item: updated, emission });
   } catch (error) {

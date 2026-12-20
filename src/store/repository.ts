@@ -37,6 +37,7 @@ type SupabaseRow = {
   protocolo: string | null;
   modo_simulado: boolean;
   motivo_cancelamento: string | null;
+  xml_transmissao: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -79,6 +80,7 @@ function rowToDoc(row: SupabaseRow): FiscalDocument {
     protocolo: row.protocolo,
     modoSimulado: row.modo_simulado,
     motivoCancelamento: row.motivo_cancelamento,
+    xmlTransmissao: row.xml_transmissao ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -239,6 +241,7 @@ export async function createDocument(
       protocolo: null,
       modoSimulado: true,
       motivoCancelamento: null,
+      xmlTransmissao: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -258,6 +261,7 @@ export async function updateDocument(
       | "protocolo"
       | "modoSimulado"
       | "motivoCancelamento"
+      | "xmlTransmissao"
     >
   >,
 ): Promise<FiscalDocument | null> {
@@ -273,6 +277,9 @@ export async function updateDocument(
     if (patch.modoSimulado !== undefined) dbPatch.modo_simulado = patch.modoSimulado;
     if (patch.motivoCancelamento !== undefined) {
       dbPatch.motivo_cancelamento = patch.motivoCancelamento;
+    }
+    if (patch.xmlTransmissao !== undefined) {
+      dbPatch.xml_transmissao = patch.xmlTransmissao;
     }
 
     const { data, error } = await supabase
