@@ -12,7 +12,9 @@ import {
   type FiscalDocument,
 } from "../types.js";
 
-const DATA_FILE = path.join(process.cwd(), "data", "documents.json");
+const DATA_FILE = process.env.VERCEL
+  ? path.join("/tmp", "gestao-fiscal-data", "documents.json")
+  : path.join(process.cwd(), "data", "documents.json");
 
 type SupabaseRow = {
   id: string;
