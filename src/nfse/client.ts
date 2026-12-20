@@ -103,6 +103,7 @@ export function buildDpsXml(
     `      <${docTag}>${tomaDoc}</${docTag}>`,
     `      <xNome>${escapeXml(doc.customerName)}</xNome>`,
     `    </toma>`,
+    ...(versao === "1.02" ? [`    <indDest>0</indDest>`] : []),
     `    <serv>`,
     `      <locPrest><cLocPrestacao>${cLocEmi}</cLocPrestacao></locPrest>`,
     `      <cServ><cTribNac>${doc.serviceCode}</cTribNac><xDescServ>${escapeXml(discriminacao)}</xDescServ></cServ>`,
