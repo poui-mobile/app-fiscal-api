@@ -1,0 +1,549 @@
+const errorResponse = (description: string) => ({
+  description,
+  content: {
+    "application/json": {
+      schema: { $ref: "#/components/schemas/ErroResposta" },
+    },
+  },
+});
+
+const jsonBody = (schemaRef: string, required = true) => ({
+  required,
+  content: {
+    "application/json": {
+      schema: { $ref: schemaRef },
+    },
+  },
+});
+
+export const openApiSpec = {
+  openapi: "3.1.0",
+  info: {
+    title: "App Fiscal API",
+    version: "1.0.0",
+    description:
+      "API de gestão de notas fiscais de serviço integrada ao Padrão Nacional da NFS-e (Sefin Nacional e ADN Contribuintes). Suporta os ambientes de homologação (produção restrita) e produção.",
+  },
+  security: [{}],
+  servers: [
+    { url: "https://app-fiscal-api.vercel.app", description: "Produção (Vercel)" },
+    { url: "http://127.0.0.1:4732", description: "Desenvolvimento local" },
+  ],
+  tags: [
+    { name: "Sistema", description: "Saúde da API e configuração" },
+    { name: "Notas", description: "Ciclo de vida das notas fiscais" },
+    { name: "NFS-e Nacional", description: "Consultas às APIs do Padrão Nacional" },
+  ],
+  paths: {
+    "/api/health": {
+      get: {
+        tags: ["Sistema"],
+        summary: "Status da API",
+        operationId: "getHealth",
+        responses: {
+          "200": {
+            description: "API operacional",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Health" },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/config": {
+      get: {
+        tags: ["Sistema"],
+        summary: "Configuração ativa e ambientes disponíveis",
+        operationId: "getConfig",
+        responses: {
+          "200": {
+            description: "Configuração atual",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Config" },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/config/ambiente": {
+      put: {
+        tags: ["Sistema"],
+        summary: "Alterna o ambiente da API NFS-e",
+        description:
+          "Para `producao` é obrigatório enviar `confirmarProducao: true`, ou a variável de ambiente `NFSE_CONFIRMAR_PRODUCAO=true` estar definida no servidor.",
+        operationId: "setAmbiente",
+        requestBody: jsonBody("#/components/schemas/AlterarAmbienteRequest"),
+        responses: {
+          "200": {
+            description: "Ambiente alterado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/AlterarAmbienteResponse" },
+              },
+            },
+          },
+          "400": errorResponse("Ambiente inválido ou produção não confirmada"),
+        },
+      },
+    },
+    "/api/notas": {
+      get: {
+        tags: ["Notas"],
+        summary: "Lista as notas fiscais",
+        operationId: "listNotas",
+        parameters: [
+          {
+            name: "status",
+            in: "query",
+            required: false,
+            description: "Filtra por status. Use `todas` ou omita para não filtrar.",
+            schema: {
+              type: "string",
+              enum: ["rascunho", "emitida", "cancelada", "todas"],
+            },
+          },
+          {
+            name: "search",
+            in: "query",
+            required: false,
+            description:
+              "Busca por nome do tomador, CPF/CNPJ (apenas dígitos), número da nota ou chave de acesso.",
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Lista de notas, da mais recente para a mais antiga",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ListaNotas" },
+              },
+            },
+          },
+        },
+      },
+      post: {
+        tags: ["Notas"],
+        summary: "Cria uma nota fiscal em rascunho",
+        operationId: "createNota",
+        requestBody: jsonBody("#/components/schemas/NovaNotaRequest"),
+        responses: {
+          "201": {
+            description: "Rascunho criado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/NotaResposta" },
+              },
+            },
+          },
+          "400": errorResponse("Payload inválido (ver mensagem de validação)"),
+        },
+      },
+    },
+    "/api/notas/{id}/emitir": {
+      post: {
+        tags: ["Notas"],
+        summary: "Emite uma nota em rascunho",
+        description:
+          "Gera a DPS em XML, compacta em gzip, codifica em base64 e envia via `POST /nfse` da Sefin Nacional, usando mTLS quando o certificado e-CNPJ está configurado. Sem certificado, a emissão ocorre em modo simulado (`modoSimulado: true`).",
+        operationId: "emitirNota",
+        parameters: [{ $ref: "#/components/parameters/NotaId" }],
+        responses: {
+          "200": {
+            description: "Nota emitida",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/EmissaoResposta" },
+              },
+            },
+          },
+          "400": errorResponse("Nota não está em rascunho"),
+          "404": errorResponse("Nota não encontrada"),
+          "502": errorResponse("Falha na comunicação com a API NFS-e Nacional"),
+        },
+      },
+    },
+    "/api/notas/{id}/cancelar": {
+      post: {
+        tags: ["Notas"],
+        summary: "Cancela uma nota emitida",
+        description:
+          "Envia o evento de cancelamento para `POST /nfse/{chaveAcesso}/eventos` da Sefin Nacional.",
+        operationId: "cancelarNota",
+        parameters: [{ $ref: "#/components/parameters/NotaId" }],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/CancelarNotaRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Nota cancelada",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CancelamentoResposta" },
+              },
+            },
+          },
+          "400": errorResponse("Nota não está emitida"),
+          "404": errorResponse("Nota não encontrada"),
+          "502": errorResponse("Falha na comunicação com a API NFS-e Nacional"),
+        },
+      },
+    },
+    "/api/notas/{id}": {
+      delete: {
+        tags: ["Notas"],
+        summary: "Exclui um rascunho",
+        description: "Somente notas com status `rascunho` podem ser excluídas.",
+        operationId: "excluirNota",
+        parameters: [{ $ref: "#/components/parameters/NotaId" }],
+        responses: {
+          "200": {
+            description: "Rascunho excluído",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Sucesso" },
+              },
+            },
+          },
+          "400": errorResponse("Nota não é um rascunho"),
+          "404": errorResponse("Nota não encontrada"),
+        },
+      },
+    },
+    "/api/nfse/parametros/{codigoMunicipio}": {
+      get: {
+        tags: ["NFS-e Nacional"],
+        summary: "Consulta o convênio de um município",
+        description:
+          "Consulta `GET /parametros_municipais/{codigoMunicipio}/convenio` na Sefin Nacional. Sem certificado, retorna resposta simulada.",
+        operationId: "getParametrosMunicipais",
+        parameters: [
+          {
+            name: "codigoMunicipio",
+            in: "path",
+            required: true,
+            description: "Código IBGE do município (7 dígitos)",
+            schema: { type: "string", pattern: "^\\d{7}$", example: "3550308" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Resultado da consulta",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ParametrosMunicipais" },
+              },
+            },
+          },
+          "400": errorResponse("Código IBGE do município inválido (esperado 7 dígitos)"),
+          "502": errorResponse("Falha na comunicação com a API NFS-e Nacional"),
+        },
+      },
+    },
+  },
+  components: {
+    parameters: {
+      NotaId: {
+        name: "id",
+        in: "path",
+        required: true,
+        description: "Identificador da nota fiscal",
+        schema: { type: "string", format: "uuid" },
+      },
+    },
+    schemas: {
+      Ambiente: {
+        type: "object",
+        required: ["name", "label", "isProduction", "sefinBaseUrl", "adnBaseUrl"],
+        properties: {
+          name: { type: "string", enum: ["homologacao", "producao"] },
+          label: { type: "string", example: "Homologação (Produção Restrita)" },
+          isProduction: { type: "boolean" },
+          sefinBaseUrl: {
+            type: "string",
+            format: "uri",
+            example: "https://sefin.producaorestrita.nfse.gov.br/SefinNacional",
+          },
+          adnBaseUrl: {
+            type: "string",
+            format: "uri",
+            example: "https://adn.producaorestrita.nfse.gov.br/contribuintes",
+          },
+        },
+      },
+      Health: {
+        type: "object",
+        required: ["ok", "storageMode", "ambiente", "certificadoConfigurado"],
+        properties: {
+          ok: { type: "boolean", example: true },
+          storageMode: { type: "string", enum: ["supabase", "local"] },
+          ambiente: { type: "string", enum: ["homologacao", "producao"] },
+          certificadoConfigurado: { type: "boolean" },
+        },
+      },
+      Config: {
+        type: "object",
+        required: ["ambienteAtivo", "ambientes", "storageMode", "certificadoConfigurado"],
+        properties: {
+          ambienteAtivo: { $ref: "#/components/schemas/Ambiente" },
+          ambientes: {
+            type: "array",
+            items: { $ref: "#/components/schemas/Ambiente" },
+          },
+          storageMode: { type: "string", enum: ["supabase", "local"] },
+          certificadoConfigurado: { type: "boolean" },
+        },
+      },
+      AlterarAmbienteRequest: {
+        type: "object",
+        required: ["ambiente"],
+        properties: {
+          ambiente: { type: "string", enum: ["homologacao", "producao"] },
+          confirmarProducao: {
+            type: "boolean",
+            description: "Obrigatório como `true` para usar produção",
+          },
+        },
+      },
+      AlterarAmbienteResponse: {
+        type: "object",
+        required: ["ok", "ambienteAtivo"],
+        properties: {
+          ok: { type: "boolean", example: true },
+          ambienteAtivo: { $ref: "#/components/schemas/Ambiente" },
+        },
+      },
+      ItemFiscal: {
+        type: "object",
+        required: ["description", "quantity", "unitPriceCents"],
+        properties: {
+          description: { type: "string", example: "Consultoria mensal" },
+          quantity: { type: "number", exclusiveMinimum: 0, example: 2 },
+          unitPriceCents: {
+            type: "integer",
+            minimum: 0,
+            description: "Valor unitário em centavos",
+            example: 15050,
+          },
+        },
+      },
+      ItemFiscalRequest: {
+        type: "object",
+        required: ["description", "quantity", "unitPrice"],
+        properties: {
+          description: { type: "string", example: "Consultoria mensal" },
+          quantity: { type: "number", exclusiveMinimum: 0, example: 2 },
+          unitPrice: {
+            type: "number",
+            minimum: 0,
+            description: "Valor unitário em reais",
+            example: 150.5,
+          },
+        },
+      },
+      NovaNotaRequest: {
+        type: "object",
+        required: ["customerName", "customerTaxId", "issueDate", "taxRatePercent", "items"],
+        properties: {
+          customerName: {
+            type: "string",
+            minLength: 2,
+            description: "Nome ou razão social do tomador",
+            example: "Maria Silva ME",
+          },
+          customerTaxId: {
+            type: "string",
+            description: "CPF (11 dígitos) ou CNPJ (14 dígitos), com ou sem máscara",
+            example: "123.456.789-09",
+          },
+          municipalityCode: {
+            type: "string",
+            pattern: "^\\d{7}$",
+            default: "3550308",
+            description: "Código IBGE do município prestador",
+          },
+          serviceCode: {
+            type: "string",
+            default: "010101",
+            description: "Código de tributação nacional do serviço",
+          },
+          issueDate: {
+            type: "string",
+            format: "date",
+            example: "2026-12-20",
+          },
+          taxRatePercent: {
+            type: "number",
+            minimum: 0,
+            maximum: 100,
+            description: "Alíquota ISS em percentual, aplicada sobre o subtotal",
+            example: 5,
+          },
+          items: {
+            type: "array",
+            minItems: 1,
+            items: { $ref: "#/components/schemas/ItemFiscalRequest" },
+          },
+        },
+      },
+      Nota: {
+        type: "object",
+        required: [
+          "id",
+          "number",
+          "environment",
+          "customerName",
+          "customerTaxId",
+          "municipalityCode",
+          "serviceCode",
+          "issueDate",
+          "items",
+          "taxRatePercent",
+          "subtotalCents",
+          "taxCents",
+          "totalCents",
+          "status",
+          "modoSimulado",
+          "createdAt",
+          "updatedAt",
+        ],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          number: { type: "integer", example: 1 },
+          environment: { type: "string", enum: ["homologacao", "producao"] },
+          customerName: { type: "string" },
+          customerTaxId: { type: "string", description: "Somente dígitos" },
+          municipalityCode: { type: "string" },
+          serviceCode: { type: "string" },
+          issueDate: { type: "string", format: "date" },
+          items: {
+            type: "array",
+            items: { $ref: "#/components/schemas/ItemFiscal" },
+          },
+          taxRatePercent: { type: "number" },
+          subtotalCents: { type: "integer" },
+          taxCents: { type: "integer" },
+          totalCents: { type: "integer" },
+          status: { type: "string", enum: ["rascunho", "emitida", "cancelada"] },
+          chaveAcesso: {
+            type: ["string", "null"],
+            description: "Chave de acesso da NFS-e (50 caracteres), após emissão",
+          },
+          protocolo: { type: ["string", "null"] },
+          modoSimulado: {
+            type: "boolean",
+            description: "Indica que a nota foi gerada sem comunicação real com a Sefin Nacional",
+          },
+          motivoCancelamento: { type: ["string", "null"] },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+      ListaNotas: {
+        type: "object",
+        required: ["items", "total"],
+        properties: {
+          items: { type: "array", items: { $ref: "#/components/schemas/Nota" } },
+          total: { type: "integer" },
+        },
+      },
+      NotaResposta: {
+        type: "object",
+        required: ["ok", "item"],
+        properties: {
+          ok: { type: "boolean", example: true },
+          item: { $ref: "#/components/schemas/Nota" },
+        },
+      },
+      EmissaoResposta: {
+        type: "object",
+        required: ["ok", "item", "emission"],
+        properties: {
+          ok: { type: "boolean", example: true },
+          item: { $ref: "#/components/schemas/Nota" },
+          emission: {
+            type: "object",
+            required: ["chaveAcesso", "protocolo", "modoSimulado", "endpointUtilizado"],
+            properties: {
+              chaveAcesso: { type: "string" },
+              protocolo: { type: "string" },
+              modoSimulado: { type: "boolean" },
+              endpointUtilizado: { type: "string", format: "uri" },
+              rawResponse: { description: "Resposta bruta da Sefin Nacional, quando houver" },
+            },
+          },
+        },
+      },
+      CancelarNotaRequest: {
+        type: "object",
+        properties: {
+          justificativa: {
+            type: "string",
+            description: "Motivo do cancelamento (padrão: mensagem genérica)",
+          },
+        },
+      },
+      CancelamentoResposta: {
+        type: "object",
+        required: ["ok", "item", "cancel"],
+        properties: {
+          ok: { type: "boolean", example: true },
+          item: { $ref: "#/components/schemas/Nota" },
+          cancel: {
+            type: "object",
+            required: ["protocolo", "modoSimulado", "endpointUtilizado"],
+            properties: {
+              protocolo: { type: "string" },
+              modoSimulado: { type: "boolean" },
+              endpointUtilizado: { type: "string", format: "uri" },
+              rawResponse: {},
+            },
+          },
+        },
+      },
+      ParametrosMunicipais: {
+        type: "object",
+        required: [
+          "ok",
+          "codigoMunicipio",
+          "convenioAtivo",
+          "ambiente",
+          "modoSimulado",
+          "endpointUtilizado",
+          "dados",
+        ],
+        properties: {
+          ok: { type: "boolean", example: true },
+          codigoMunicipio: { type: "string", example: "3550308" },
+          convenioAtivo: { type: "boolean" },
+          ambiente: { type: "string", enum: ["homologacao", "producao"] },
+          modoSimulado: { type: "boolean" },
+          endpointUtilizado: { type: "string", format: "uri" },
+          dados: { description: "Dados retornados pela Sefin Nacional ou mensagem simulada" },
+        },
+      },
+      Sucesso: {
+        type: "object",
+        required: ["ok"],
+        properties: { ok: { type: "boolean", example: true } },
+      },
+      ErroResposta: {
+        type: "object",
+        required: ["ok", "error"],
+        properties: {
+          ok: { type: "boolean", example: false },
+          error: { type: "string", example: "Nota não encontrada." },
+        },
+      },
+    },
+  },
+} as const;
