@@ -220,8 +220,8 @@ app.get("/api/clientes", async (c) => {
 
 app.get("/api/clientes/:cnpj", async (c) => {
   const cnpj = c.req.param("cnpj").replace(/\D/g, "");
-  if (cnpj.length !== 14) {
-    return c.json({ ok: false, error: "CNPJ deve ter 14 dígitos." }, 400);
+  if (cnpj.length !== 11 && cnpj.length !== 14) {
+    return c.json({ ok: false, error: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido." }, 400);
   }
   const cliente = await findClienteByCnpj(cnpj);
   if (!cliente) {
@@ -243,7 +243,7 @@ app.post("/api/clientes", async (c) => {
   const existing = await findClienteByCnpj(body.cnpj);
   if (existing) {
     return c.json(
-      { ok: false, error: "Já existe um cliente cadastrado com este CNPJ." },
+      { ok: false, error: "Já existe um cliente cadastrado com este CPF/CNPJ." },
       409,
     );
   }
@@ -254,8 +254,8 @@ app.post("/api/clientes", async (c) => {
 
 app.put("/api/clientes/:cnpj", async (c) => {
   const cnpj = c.req.param("cnpj").replace(/\D/g, "");
-  if (cnpj.length !== 14) {
-    return c.json({ ok: false, error: "CNPJ deve ter 14 dígitos." }, 400);
+  if (cnpj.length !== 11 && cnpj.length !== 14) {
+    return c.json({ ok: false, error: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido." }, 400);
   }
   const body = (await c.req.json().catch(() => null)) as { nome?: string } | null;
   if (!body?.nome || body.nome.trim().length < 2) {
@@ -274,8 +274,8 @@ app.put("/api/clientes/:cnpj", async (c) => {
 
 app.delete("/api/clientes/:cnpj", async (c) => {
   const cnpj = c.req.param("cnpj").replace(/\D/g, "");
-  if (cnpj.length !== 14) {
-    return c.json({ ok: false, error: "CNPJ deve ter 14 dígitos." }, 400);
+  if (cnpj.length !== 11 && cnpj.length !== 14) {
+    return c.json({ ok: false, error: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido." }, 400);
   }
   const existing = await findClienteByCnpj(cnpj);
   if (!existing) {

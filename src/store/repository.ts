@@ -173,7 +173,8 @@ export async function createDocument(
   const totals = calculateTotals(items, input.taxRatePercent);
   const now = new Date().toISOString();
   const cleanTaxId = input.customerTaxId.replace(/\D/g, "");
-  const clienteCnpj = cleanTaxId.length === 14 ? cleanTaxId : null;
+  const clienteCnpj =
+    cleanTaxId.length === 11 || cleanTaxId.length === 14 ? cleanTaxId : null;
 
   if (clienteCnpj) {
     await upsertCliente({ cnpj: clienteCnpj, nome: input.customerName.trim() });

@@ -21,10 +21,14 @@ export type ClienteInput = {
   nome: string;
 };
 
+export function isValidCpfOrCnpjDigits(digits: string): boolean {
+  return digits.length === 11 || digits.length === 14;
+}
+
 export function validateClienteInput(input: ClienteInput): string | null {
   const cnpj = (input.cnpj ?? "").replace(/\D/g, "");
-  if (cnpj.length !== 14) {
-    return "CNPJ deve ter 14 dígitos.";
+  if (!isValidCpfOrCnpjDigits(cnpj)) {
+    return "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.";
   }
   if (!input.nome || input.nome.trim().length < 2) {
     return "Informe o nome ou razão social do cliente.";
