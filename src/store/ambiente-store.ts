@@ -10,9 +10,14 @@ import {
 } from "../nfse/environments.js";
 
 const CONFIG_KEY = "ambiente_nfse";
+const MUNICIPIO_KEY = "municipio_padrao";
+export const DEFAULT_MUNICIPALITY_CODE = "3547809";
 const DATA_FILE = process.env.VERCEL
   ? path.join("/tmp", "gestao-fiscal-data", "ambiente.json")
   : path.join(process.cwd(), "data", "ambiente.json");
+const MUNICIPIO_FILE = process.env.VERCEL
+  ? path.join("/tmp", "gestao-fiscal-data", "municipio.json")
+  : path.join(process.cwd(), "data", "municipio.json");
 
 type StoredAmbiente = {
   ambiente: NfseEnvironmentName;
@@ -91,4 +96,60 @@ export async function saveActiveEnvironment(
   }
 
   return env;
+}
+
+export async function getDefaultMunicipalityCode(): Promise<string> {
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from("configuracoes")
+      .select("valor")
+      .eq("chave", MUNICIPIO_KEY)
+      .maybeSingle();
+
+    if (!error && data?.valor) {
+      const code = (data.valor as { codigoMunicipio?: string }).codigoMunicipio;
+      if (code && /^\d{7}$/.test(code)) return code;
+    }
+  } else {
+    try {
+      const raw = await fs.readFile(MUNICIPIO_FILE, "utf8");
+      const parsed = JSON.parse(raw) as { codigoMunicipio?: string };
+      if (parsed.codigoMunicipio && /^\d{7}$/.test(parsed.codigoMunicipio)) {
+        return parsed.codigoMunicipio;
+      }
+    } catch {
+      // fall back to default
+    }
+  }
+
+  return DEFAULT_MUNICIPALITY_CODE;
+}
+
+export async function saveDefaultMunicipalityCode(
+  codigoMunicipio: string,
+): Promise<string> {
+  const clean = codigoMunicipio.replace(/\D/g, "").slice(0, 7);
+  if (!/^\d{7}$/.test(clean)) {
+    throw new Error("O código IBGE do município deve ter 7 dígitos.");
+  }
+
+  const now = new Date().toISOString();
+  const payload = { codigoMunicipio: clean, atualizadoEm: now };
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { error } = await supabase
+      .from("configuracoes")
+      .upsert(
+        { chave: MUNICIPIO_KEY, valor: payload, updated_at: now },
+        { onConflict: "chave" },
+      );
+    if (error) throw new Error(`Erro Supabase: ${error.message}`);
+  } else {
+    await fs.mkdir(path.dirname(MUNICIPIO_FILE), { recursive: true });
+    await fs.writeFile(MUNICIPIO_FILE, JSON.stringify(payload, null, 2), "utf8");
+  }
+
+  return clean;
 }

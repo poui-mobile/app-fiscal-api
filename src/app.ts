@@ -27,7 +27,9 @@ import {
 } from "./store/certificado-store.js";
 import {
   getActiveEnvironment,
+  getDefaultMunicipalityCode,
   saveActiveEnvironment,
+  saveDefaultMunicipalityCode,
 } from "./store/ambiente-store.js";
 import {
   createDocument,
@@ -70,9 +72,10 @@ app.get("/api/health", async (c) => {
 });
 
 app.get("/api/config", async (c) => {
-  const [activeEnvironment, certStatus] = await Promise.all([
+  const [activeEnvironment, certStatus, municipioPadrao] = await Promise.all([
     getActiveEnvironment(),
     getCertificadoStatus(),
+    getDefaultMunicipalityCode(),
   ]);
   return c.json({
     ambienteAtivo: activeEnvironment,
@@ -80,7 +83,22 @@ app.get("/api/config", async (c) => {
     storageMode: getStorageMode(),
     certificadoConfigurado: certStatus.configurado,
     certificado: certStatus,
+    municipioPadrao,
   });
+});
+
+app.put("/api/config/municipio", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    codigoMunicipio?: string;
+  } | null;
+  try {
+    const municipioPadrao = await saveDefaultMunicipalityCode(
+      body?.codigoMunicipio ?? "",
+    );
+    return c.json({ ok: true, municipioPadrao });
+  } catch (error) {
+    return c.json({ ok: false, error: (error as Error).message }, 400);
+  }
 });
 
 app.get("/api/config/certificado", async (c) => {
@@ -164,8 +182,19 @@ app.post("/api/notas", async (c) => {
     return c.json({ ok: false, error: validationError }, 400);
   }
 
-  const activeEnvironment = await getActiveEnvironment();
-  const created = await createDocument(body, activeEnvironment.name);
+  const [activeEnvironment, defaultMunicipality] = await Promise.all([
+    getActiveEnvironment(),
+    getDefaultMunicipalityCode(),
+  ]);
+  const municipalityCode =
+    body.municipalityCode?.replace(/\D/g, "") || defaultMunicipality;
+  if (/^\d{7}$/.test(municipalityCode)) {
+    await saveDefaultMunicipalityCode(municipalityCode).catch(() => undefined);
+  }
+  const created = await createDocument(
+    { ...body, municipalityCode },
+    activeEnvironment.name,
+  );
   return c.json({ ok: true, item: created }, 201);
 });
 

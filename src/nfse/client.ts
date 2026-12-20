@@ -52,7 +52,7 @@ export function buildDpsXml(
   prestadorCnpjOverride?: string | null,
 ): string {
   const tpAmb = environment.isProduction ? "1" : "2";
-  const cLocEmi = (doc.municipalityCode || "3550308").replace(/\D/g, "").padStart(7, "0").slice(0, 7);
+  const cLocEmi = (doc.municipalityCode || "3547809").replace(/\D/g, "").padStart(7, "0").slice(0, 7);
   const prestadorDoc = (
     prestadorCnpjOverride ||
     process.env.NFSE_PRESTADOR_CNPJ ||

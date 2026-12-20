@@ -244,7 +244,7 @@ export async function createDocument(
       customerName: input.customerName.trim(),
       customerTaxId: cleanTaxId,
       clienteCnpj,
-      municipalityCode: (input.municipalityCode ?? "3550308").replace(/\D/g, ""),
+      municipalityCode: (input.municipalityCode ?? "3547809").replace(/\D/g, ""),
       serviceCode: (input.serviceCode ?? "010101").trim(),
       issueDate: input.issueDate,
       items,
