@@ -209,7 +209,7 @@ export async function createDocument(
         imposto_cents: totals.taxCents,
         total_cents: totals.totalCents,
         status: "rascunho",
-        modo_simulado: true,
+        modo_simulado: false,
         created_at: now,
         updated_at: now,
       })
@@ -239,7 +239,7 @@ export async function createDocument(
       status: "rascunho",
       chaveAcesso: null,
       protocolo: null,
-      modoSimulado: true,
+      modoSimulado: false,
       motivoCancelamento: null,
       xmlTransmissao: null,
       createdAt: now,

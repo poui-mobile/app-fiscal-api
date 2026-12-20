@@ -91,6 +91,10 @@ function generateSimulatedAccessKey(doc: FiscalDocument, environment: NfseEnviro
   return `${doc.municipalityCode}${prefix}${numPart}${randPart}`.slice(0, 50);
 }
 
+export function isSimulationEnabled(): boolean {
+  return process.env.NFSE_MODO_SIMULADO === "true";
+}
+
 function requestWithMtls(
   url: string,
   method: "GET" | "POST",
@@ -99,11 +103,7 @@ function requestWithMtls(
   const pfxBase64 = process.env[NFSE_ENV_VARS.certPfxBase64];
   const passphrase = process.env[NFSE_ENV_VARS.certPassword];
 
-  if (!pfxBase64 || !passphrase) {
-    throw new Error("Certificado e-CNPJ não configurado.");
-  }
-
-  const pfx = Buffer.from(pfxBase64, "base64");
+  const pfx = pfxBase64 ? Buffer.from(pfxBase64, "base64") : undefined;
   const payload = body ? JSON.stringify(body) : undefined;
 
   return new Promise((resolve, reject) => {
@@ -111,8 +111,7 @@ function requestWithMtls(
       url,
       {
         method,
-        pfx,
-        passphrase,
+        ...(pfx && passphrase ? { pfx, passphrase } : {}),
         headers: {
           Accept: "application/json",
           ...(payload
@@ -157,7 +156,7 @@ export async function emitirNfseNacional(
   const dpsXml = buildDpsXml(doc, environment);
   const dpsXmlGZipB64 = gzipSync(Buffer.from(dpsXml, "utf8")).toString("base64");
 
-  if (!hasCertificateConfigured()) {
+  if (isSimulationEnabled()) {
     return {
       chaveAcesso: generateSimulatedAccessKey(doc, environment),
       protocolo: `SIM-${environment.name.toUpperCase()}-${Date.now()}`,
@@ -197,7 +196,7 @@ export async function cancelarNfseNacional(
   const chave = doc.chaveAcesso ?? generateSimulatedAccessKey(doc, environment);
   const endpoint = buildNfseUrl(environment, "sefin", `/nfse/${chave}/eventos`);
 
-  if (!hasCertificateConfigured()) {
+  if (isSimulationEnabled()) {
     return {
       protocolo: `SIM-CANC-${Date.now()}`,
       modoSimulado: true,
