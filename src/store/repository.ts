@@ -20,6 +20,7 @@ const DATA_FILE = process.env.VERCEL
 type SupabaseRow = {
   id: string;
   numero: number;
+  serie?: string | null;
   ambiente: NfseEnvironmentName;
   cliente_nome: string;
   cliente_documento: string;
@@ -63,6 +64,7 @@ function rowToDoc(row: SupabaseRow): FiscalDocument {
   return {
     id: row.id,
     number: row.numero,
+    serie: row.serie ?? "1",
     environment: row.ambiente,
     customerName: row.cliente_nome,
     customerTaxId: row.cliente_documento,
@@ -190,12 +192,18 @@ export async function createDocument(
       .order("numero", { ascending: false })
       .limit(1)
       .maybeSingle();
-    const nextNumber = ((latest as { numero?: number } | null)?.numero ?? 0) + 1;
+    const autoNumber = ((latest as { numero?: number } | null)?.numero ?? 0) + 1;
+    const nextNumber =
+      typeof input.number === "number" && Number.isInteger(input.number) && input.number > 0
+        ? input.number
+        : autoNumber;
+    const serie = (input.serie ?? "1").replace(/\D/g, "").slice(0, 5) || "1";
 
     const { data, error } = await supabase
       .from("notas_fiscais")
       .insert({
         numero: nextNumber,
+        serie,
         ambiente: environment,
         cliente_nome: input.customerName.trim(),
         cliente_documento: cleanTaxId,
@@ -222,10 +230,16 @@ export async function createDocument(
 
   return withWriteLock(async () => {
     const docs = await readLocalAll();
-    const nextNumber = docs.reduce((max, d) => Math.max(max, d.number), 0) + 1;
+    const autoNumber = docs.reduce((max, d) => Math.max(max, d.number), 0) + 1;
+    const nextNumber =
+      typeof input.number === "number" && Number.isInteger(input.number) && input.number > 0
+        ? input.number
+        : autoNumber;
+    const serie = (input.serie ?? "1").replace(/\D/g, "").slice(0, 5) || "1";
     const doc: FiscalDocument = {
       id: randomUUID(),
       number: nextNumber,
+      serie,
       environment,
       customerName: input.customerName.trim(),
       customerTaxId: cleanTaxId,

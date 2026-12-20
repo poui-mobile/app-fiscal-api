@@ -39,6 +39,7 @@ export function validateClienteInput(input: ClienteInput): string | null {
 export type FiscalDocument = {
   id: string;
   number: number;
+  serie: string;
   environment: NfseEnvironmentName;
   customerName: string;
   customerTaxId: string;
@@ -62,6 +63,8 @@ export type FiscalDocument = {
 };
 
 export type DocumentInput = {
+  number?: number;
+  serie?: string;
   customerName: string;
   customerTaxId: string;
   municipalityCode?: string;

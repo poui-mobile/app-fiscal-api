@@ -61,7 +61,7 @@ export function buildDpsXml(
   const tpInsc = prestadorDoc.length === 11 ? "1" : "2";
   const nInsc = prestadorDoc.padStart(14, "0").slice(0, 14);
   const prestTag = tpInsc === "1" ? "CPF" : "CNPJ";
-  const serieNum = "1";
+  const serieNum = (doc.serie || "1").replace(/\D/g, "").slice(0, 5) || "1";
   const seriePad = serieNum.padStart(5, "0");
   const nDpsPad = String(doc.number).padStart(15, "0");
   const idDps = `DPS${cLocEmi}${tpInsc}${nInsc}${seriePad}${nDpsPad}`;
