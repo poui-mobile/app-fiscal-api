@@ -1,0 +1,299 @@
+import { randomUUID } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+import type { NfseEnvironmentName } from "../nfse/environments.js";
+import {
+  calculateTotals,
+  toCents,
+  type DocumentInput,
+  type DocumentStatus,
+  type FiscalDocument,
+} from "../types.js";
+
+const DATA_FILE = path.join(process.cwd(), "data", "documents.json");
+
+type SupabaseRow = {
+  id: string;
+  numero: number;
+  ambiente: NfseEnvironmentName;
+  cliente_nome: string;
+  cliente_documento: string;
+  codigo_municipio: string;
+  codigo_servico: string;
+  data_emissao: string;
+  itens: FiscalDocument["items"];
+  aliquota_percent: number;
+  subtotal_cents: number;
+  imposto_cents: number;
+  total_cents: number;
+  status: DocumentStatus;
+  chave_acesso: string | null;
+  protocolo: string | null;
+  modo_simulado: boolean;
+  motivo_cancelamento: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+function getSupabaseClient(): SupabaseClient | null {
+  const url = process.env.SUPABASE_URL?.trim();
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.SUPABASE_ANON_KEY?.trim();
+
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+export function getStorageMode(): "supabase" | "local" {
+  return getSupabaseClient() ? "supabase" : "local";
+}
+
+function rowToDoc(row: SupabaseRow): FiscalDocument {
+  return {
+    id: row.id,
+    number: row.numero,
+    environment: row.ambiente,
+    customerName: row.cliente_nome,
+    customerTaxId: row.cliente_documento,
+    municipalityCode: row.codigo_municipio,
+    serviceCode: row.codigo_servico,
+    issueDate: row.data_emissao,
+    items: row.itens ?? [],
+    taxRatePercent: Number(row.aliquota_percent),
+    subtotalCents: row.subtotal_cents,
+    taxCents: row.imposto_cents,
+    totalCents: row.total_cents,
+    status: row.status,
+    chaveAcesso: row.chave_acesso,
+    protocolo: row.protocolo,
+    modoSimulado: row.modo_simulado,
+    motivoCancelamento: row.motivo_cancelamento,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+let pending: Promise<unknown> = Promise.resolve();
+
+function withWriteLock<T>(task: () => Promise<T>): Promise<T> {
+  const run = pending.then(task, task);
+  pending = run.catch(() => undefined);
+  return run;
+}
+
+async function readLocalAll(): Promise<FiscalDocument[]> {
+  try {
+    const raw = await fs.readFile(DATA_FILE, "utf8");
+    return JSON.parse(raw) as FiscalDocument[];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+async function writeLocalAll(documents: FiscalDocument[]) {
+  await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
+  const tmpFile = `${DATA_FILE}.${randomUUID()}.tmp`;
+  await fs.writeFile(tmpFile, JSON.stringify(documents, null, 2));
+  await fs.rename(tmpFile, DATA_FILE);
+}
+
+export async function listDocuments(filters?: {
+  status?: string;
+  search?: string;
+}): Promise<FiscalDocument[]> {
+  const supabase = getSupabaseClient();
+  let docs: FiscalDocument[];
+
+  if (supabase) {
+    const { data, error } = await supabase
+      .from("notas_fiscais")
+      .select("*")
+      .order("numero", { ascending: false });
+    if (error) throw new Error(`Erro Supabase: ${error.message}`);
+    docs = (data as SupabaseRow[]).map(rowToDoc);
+  } else {
+    docs = (await readLocalAll()).sort((a, b) => b.number - a.number);
+  }
+
+  if (filters?.status && filters.status !== "todas") {
+    docs = docs.filter((d) => d.status === filters.status);
+  }
+
+  if (filters?.search?.trim()) {
+    const q = filters.search.trim().toLowerCase();
+    docs = docs.filter(
+      (d) =>
+        d.customerName.toLowerCase().includes(q) ||
+        d.customerTaxId.includes(q.replace(/\D/g, "")) ||
+        String(d.number).includes(q) ||
+        (d.chaveAcesso ?? "").includes(q),
+    );
+  }
+
+  return docs;
+}
+
+export async function findDocumentById(id: string): Promise<FiscalDocument | null> {
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from("notas_fiscais")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw new Error(`Erro Supabase: ${error.message}`);
+    return data ? rowToDoc(data as SupabaseRow) : null;
+  }
+
+  const docs = await readLocalAll();
+  return docs.find((d) => d.id === id) ?? null;
+}
+
+export async function createDocument(
+  input: DocumentInput,
+  environment: NfseEnvironmentName,
+): Promise<FiscalDocument> {
+  const items = input.items.map((item) => ({
+    description: item.description.trim(),
+    quantity: item.quantity,
+    unitPriceCents: toCents(item.unitPrice),
+  }));
+  const totals = calculateTotals(items, input.taxRatePercent);
+  const now = new Date().toISOString();
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data: latest } = await supabase
+      .from("notas_fiscais")
+      .select("numero")
+      .order("numero", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const nextNumber = ((latest as { numero?: number } | null)?.numero ?? 0) + 1;
+
+    const { data, error } = await supabase
+      .from("notas_fiscais")
+      .insert({
+        numero: nextNumber,
+        ambiente: environment,
+        cliente_nome: input.customerName.trim(),
+        cliente_documento: input.customerTaxId.replace(/\D/g, ""),
+        codigo_municipio: (input.municipalityCode ?? "3550308").replace(/\D/g, ""),
+        codigo_servico: (input.serviceCode ?? "010101").trim(),
+        data_emissao: input.issueDate,
+        itens: items,
+        aliquota_percent: input.taxRatePercent,
+        subtotal_cents: totals.subtotalCents,
+        imposto_cents: totals.taxCents,
+        total_cents: totals.totalCents,
+        status: "rascunho",
+        modo_simulado: true,
+        created_at: now,
+        updated_at: now,
+      })
+      .select("*")
+      .single();
+
+    if (error) throw new Error(`Erro Supabase: ${error.message}`);
+    return rowToDoc(data as SupabaseRow);
+  }
+
+  return withWriteLock(async () => {
+    const docs = await readLocalAll();
+    const nextNumber = docs.reduce((max, d) => Math.max(max, d.number), 0) + 1;
+    const doc: FiscalDocument = {
+      id: randomUUID(),
+      number: nextNumber,
+      environment,
+      customerName: input.customerName.trim(),
+      customerTaxId: input.customerTaxId.replace(/\D/g, ""),
+      municipalityCode: (input.municipalityCode ?? "3550308").replace(/\D/g, ""),
+      serviceCode: (input.serviceCode ?? "010101").trim(),
+      issueDate: input.issueDate,
+      items,
+      taxRatePercent: input.taxRatePercent,
+      ...totals,
+      status: "rascunho",
+      chaveAcesso: null,
+      protocolo: null,
+      modoSimulado: true,
+      motivoCancelamento: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await writeLocalAll([...docs, doc]);
+    return doc;
+  });
+}
+
+export async function updateDocument(
+  id: string,
+  patch: Partial<
+    Pick<
+      FiscalDocument,
+      | "status"
+      | "environment"
+      | "chaveAcesso"
+      | "protocolo"
+      | "modoSimulado"
+      | "motivoCancelamento"
+    >
+  >,
+): Promise<FiscalDocument | null> {
+  const now = new Date().toISOString();
+  const supabase = getSupabaseClient();
+
+  if (supabase) {
+    const dbPatch: Record<string, unknown> = { updated_at: now };
+    if (patch.status !== undefined) dbPatch.status = patch.status;
+    if (patch.environment !== undefined) dbPatch.ambiente = patch.environment;
+    if (patch.chaveAcesso !== undefined) dbPatch.chave_acesso = patch.chaveAcesso;
+    if (patch.protocolo !== undefined) dbPatch.protocolo = patch.protocolo;
+    if (patch.modoSimulado !== undefined) dbPatch.modo_simulado = patch.modoSimulado;
+    if (patch.motivoCancelamento !== undefined) {
+      dbPatch.motivo_cancelamento = patch.motivoCancelamento;
+    }
+
+    const { data, error } = await supabase
+      .from("notas_fiscais")
+      .update(dbPatch)
+      .eq("id", id)
+      .select("*")
+      .maybeSingle();
+
+    if (error) throw new Error(`Erro Supabase: ${error.message}`);
+    return data ? rowToDoc(data as SupabaseRow) : null;
+  }
+
+  return withWriteLock(async () => {
+    const docs = await readLocalAll();
+    const index = docs.findIndex((d) => d.id === id);
+    if (index === -1) return null;
+    docs[index] = { ...docs[index], ...patch, updatedAt: now };
+    await writeLocalAll(docs);
+    return docs[index];
+  });
+}
+
+export async function deleteDocument(id: string): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { error } = await supabase.from("notas_fiscais").delete().eq("id", id);
+    if (error) throw new Error(`Erro Supabase: ${error.message}`);
+    return true;
+  }
+
+  return withWriteLock(async () => {
+    const docs = await readLocalAll();
+    const next = docs.filter((d) => d.id !== id);
+    if (next.length === docs.length) return false;
+    await writeLocalAll(next);
+    return true;
+  });
+}
