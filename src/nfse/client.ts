@@ -90,6 +90,7 @@ export function buildDpsXml(
     `    <nDPS>${doc.number}</nDPS>`,
     `    <dCompet>${doc.issueDate}</dCompet>`,
     `    <tpEmit>1</tpEmit>`,
+    ...(versao === "1.02" ? [`    <finNFSe>0</finNFSe>`] : []),
     `    <cLocEmi>${cLocEmi}</cLocEmi>`,
     `    <prest>`,
     `      <${prestTag}>${prestadorDoc}</${prestTag}>`,
