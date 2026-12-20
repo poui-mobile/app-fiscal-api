@@ -75,9 +75,13 @@ export function buildDpsXml(
     )
     .join("; ");
 
+  const versao =
+    process.env.NFSE_DPS_VERSAO?.trim() ||
+    (environment.isProduction ? "1.01" : "1.02");
+
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
-    `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">`,
+    `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}">`,
     `  <infDPS Id="${idDps}">`,
     `    <tpAmb>${tpAmb}</tpAmb>`,
     `    <dhEmi>${doc.issueDate}T12:00:00-03:00</dhEmi>`,
@@ -248,7 +252,10 @@ export async function cancelarNfseNacional(
     };
   }
 
-  const pedidoXml = `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infPedReg><chNFSe>${chave}</chNFSe><e101101><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>1</cMotivo><xMotivo>${escapeXml(justificativa)}</xMotivo></e101101></infPedReg></pedRegEvento>`;
+  const versao =
+    process.env.NFSE_DPS_VERSAO?.trim() ||
+    (environment.isProduction ? "1.01" : "1.02");
+  const pedidoXml = `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}"><infPedReg><chNFSe>${chave}</chNFSe><e101101><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>1</cMotivo><xMotivo>${escapeXml(justificativa)}</xMotivo></e101101></infPedReg></pedRegEvento>`;
   const pedidoRegistroEventoXmlGZipB64 = gzipSync(
     Buffer.from(pedidoXml, "utf8"),
   ).toString("base64");
