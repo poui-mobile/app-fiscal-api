@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 
 import type { FiscalDocument } from "../types.js";
 import { getActiveCertificado } from "../store/certificado-store.js";
+import { extractPfxCredentials, signInfElement } from "./xml-signer.js";
 import {
   buildNfseUrl,
   hasCertificateConfigured,
@@ -45,10 +46,18 @@ function escapeXml(value: string) {
     .replaceAll("'", "&apos;");
 }
 
-export function buildDpsXml(doc: FiscalDocument, environment: NfseEnvironment): string {
+export function buildDpsXml(
+  doc: FiscalDocument,
+  environment: NfseEnvironment,
+  prestadorCnpjOverride?: string | null,
+): string {
   const tpAmb = environment.isProduction ? "1" : "2";
   const cLocEmi = (doc.municipalityCode || "3550308").replace(/\D/g, "").padStart(7, "0").slice(0, 7);
-  const prestadorDoc = (process.env.NFSE_PRESTADOR_CNPJ ?? "00000000000191").replace(/\D/g, "");
+  const prestadorDoc = (
+    prestadorCnpjOverride ||
+    process.env.NFSE_PRESTADOR_CNPJ ||
+    "00000000000191"
+  ).replace(/\D/g, "");
   const tpInsc = prestadorDoc.length === 11 ? "1" : "2";
   const nInsc = prestadorDoc.padStart(14, "0").slice(0, 14);
   const prestTag = tpInsc === "1" ? "CPF" : "CNPJ";
@@ -180,7 +189,15 @@ export async function emitirNfseNacional(
   environment: NfseEnvironment,
 ): Promise<NfseEmissionResponse> {
   const endpoint = buildNfseUrl(environment, "sefin", "/nfse");
-  const dpsXml = buildDpsXml(doc, environment);
+  const cert = await getActiveCertificado();
+  const credentials = cert
+    ? extractPfxCredentials(cert.pfxBase64, cert.senha)
+    : null;
+
+  const unsignedXml = buildDpsXml(doc, environment, credentials?.cnpjFromCert);
+  const dpsXml = credentials
+    ? signInfElement(unsignedXml, "infDPS", credentials)
+    : unsignedXml;
   const dpsXmlGZipB64 = gzipSync(Buffer.from(dpsXml, "utf8")).toString("base64");
 
   if (isSimulationEnabled()) {

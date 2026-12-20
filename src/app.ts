@@ -26,6 +26,10 @@ import {
   saveCertificado,
 } from "./store/certificado-store.js";
 import {
+  getActiveEnvironment,
+  saveActiveEnvironment,
+} from "./store/ambiente-store.js";
+import {
   createDocument,
   deleteDocument,
   findDocumentById,
@@ -43,8 +47,6 @@ import { openApiSpec } from "./openapi.js";
 
 const app = new Hono();
 
-let activeEnvironment: NfseEnvironment = loadNfseEnvironment();
-
 app.use(
   "/api/*",
   cors({
@@ -54,17 +56,24 @@ app.use(
   }),
 );
 
-app.get("/api/health", (c) => {
+app.get("/api/health", async (c) => {
+  const [activeEnvironment, certStatus] = await Promise.all([
+    getActiveEnvironment(),
+    getCertificadoStatus(),
+  ]);
   return c.json({
     ok: true,
     storageMode: getStorageMode(),
     ambiente: activeEnvironment.name,
-    certificadoConfigurado: hasCertificateConfigured(),
+    certificadoConfigurado: certStatus.configurado,
   });
 });
 
 app.get("/api/config", async (c) => {
-  const certStatus = await getCertificadoStatus();
+  const [activeEnvironment, certStatus] = await Promise.all([
+    getActiveEnvironment(),
+    getCertificadoStatus(),
+  ]);
   return c.json({
     ambienteAtivo: activeEnvironment,
     ambientes: Object.values(NFSE_ENVIRONMENTS),
@@ -126,7 +135,8 @@ app.put("/api/config/ambiente", async (c) => {
         ? "true"
         : process.env.NFSE_CONFIRMAR_PRODUCAO,
     };
-    activeEnvironment = parseNfseEnvironment(body.ambiente, envOverride);
+    const parsed = parseNfseEnvironment(body.ambiente, envOverride);
+    const activeEnvironment = await saveActiveEnvironment(parsed);
     return c.json({
       ok: true,
       ambienteAtivo: activeEnvironment,
@@ -154,6 +164,7 @@ app.post("/api/notas", async (c) => {
     return c.json({ ok: false, error: validationError }, 400);
   }
 
+  const activeEnvironment = await getActiveEnvironment();
   const created = await createDocument(body, activeEnvironment.name);
   return c.json({ ok: true, item: created }, 201);
 });
@@ -172,6 +183,7 @@ app.post("/api/notas/:id/emitir", async (c) => {
   }
 
   try {
+    const activeEnvironment = await getActiveEnvironment();
     const emission = await emitirNfseNacional(doc, activeEnvironment);
     const updated = await updateDocument(id, {
       status: "emitida",
@@ -207,6 +219,7 @@ app.post("/api/notas/:id/cancelar", async (c) => {
   }
 
   try {
+    const activeEnvironment = await getActiveEnvironment();
     const cancel = await cancelarNfseNacional(
       doc,
       activeEnvironment,
@@ -249,6 +262,7 @@ app.get("/api/nfse/parametros/:codigoMunicipio", async (c) => {
     );
   }
   try {
+    const activeEnvironment = await getActiveEnvironment();
     const result = await consultarParametrosMunicipais(
       codigoMunicipio,
       activeEnvironment,
