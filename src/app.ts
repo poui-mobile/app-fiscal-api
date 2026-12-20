@@ -21,6 +21,11 @@ import {
   updateCliente,
 } from "./store/clientes-repository.js";
 import {
+  deleteCertificado,
+  getCertificadoStatus,
+  saveCertificado,
+} from "./store/certificado-store.js";
+import {
   createDocument,
   deleteDocument,
   findDocumentById,
@@ -58,13 +63,54 @@ app.get("/api/health", (c) => {
   });
 });
 
-app.get("/api/config", (c) => {
+app.get("/api/config", async (c) => {
+  const certStatus = await getCertificadoStatus();
   return c.json({
     ambienteAtivo: activeEnvironment,
     ambientes: Object.values(NFSE_ENVIRONMENTS),
     storageMode: getStorageMode(),
-    certificadoConfigurado: hasCertificateConfigured(),
+    certificadoConfigurado: certStatus.configurado,
+    certificado: certStatus,
   });
+});
+
+app.get("/api/config/certificado", async (c) => {
+  const status = await getCertificadoStatus();
+  return c.json({ ok: true, ...status });
+});
+
+app.post("/api/config/certificado", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    pfxBase64?: string;
+    senha?: string;
+    nomeArquivo?: string;
+  } | null;
+
+  if (!body?.pfxBase64?.trim()) {
+    return c.json(
+      { ok: false, error: "Envie o arquivo do certificado (.pfx ou .p12) em base64." },
+      400,
+    );
+  }
+  if (!body?.senha) {
+    return c.json(
+      { ok: false, error: "Informe a senha do certificado digital." },
+      400,
+    );
+  }
+
+  const status = await saveCertificado({
+    pfxBase64: body.pfxBase64,
+    senha: body.senha,
+    nomeArquivo: body.nomeArquivo,
+  });
+  return c.json({ ok: true, ...status });
+});
+
+app.delete("/api/config/certificado", async (c) => {
+  await deleteCertificado();
+  const status = await getCertificadoStatus();
+  return c.json({ ok: true, ...status });
 });
 
 app.put("/api/config/ambiente", async (c) => {

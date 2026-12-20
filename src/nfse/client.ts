@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import { randomBytes } from "node:crypto";
 
 import type { FiscalDocument } from "../types.js";
+import { getActiveCertificado } from "../store/certificado-store.js";
 import {
   buildNfseUrl,
   hasCertificateConfigured,
@@ -95,15 +96,14 @@ export function isSimulationEnabled(): boolean {
   return process.env.NFSE_MODO_SIMULADO === "true";
 }
 
-function requestWithMtls(
+async function requestWithMtls(
   url: string,
   method: "GET" | "POST",
   body?: unknown,
 ): Promise<{ status: number; data: unknown }> {
-  const pfxBase64 = process.env[NFSE_ENV_VARS.certPfxBase64];
-  const passphrase = process.env[NFSE_ENV_VARS.certPassword];
-
-  const pfx = pfxBase64 ? Buffer.from(pfxBase64, "base64") : undefined;
+  const cert = await getActiveCertificado();
+  const pfx = cert?.pfxBase64 ? Buffer.from(cert.pfxBase64, "base64") : undefined;
+  const passphrase = cert?.senha;
   const payload = body ? JSON.stringify(body) : undefined;
 
   return new Promise((resolve, reject) => {
