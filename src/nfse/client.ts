@@ -47,7 +47,18 @@ function escapeXml(value: string) {
 
 export function buildDpsXml(doc: FiscalDocument, environment: NfseEnvironment): string {
   const tpAmb = environment.isProduction ? "1" : "2";
-  const docTag = doc.customerTaxId.length === 14 ? "CNPJ" : "CPF";
+  const cLocEmi = (doc.municipalityCode || "3550308").replace(/\D/g, "").padStart(7, "0").slice(0, 7);
+  const prestadorDoc = (process.env.NFSE_PRESTADOR_CNPJ ?? "00000000000191").replace(/\D/g, "");
+  const tpInsc = prestadorDoc.length === 11 ? "1" : "2";
+  const nInsc = prestadorDoc.padStart(14, "0").slice(0, 14);
+  const prestTag = tpInsc === "1" ? "CPF" : "CNPJ";
+  const serieNum = "1";
+  const seriePad = serieNum.padStart(5, "0");
+  const nDpsPad = String(doc.number).padStart(15, "0");
+  const idDps = `DPS${cLocEmi}${tpInsc}${nInsc}${seriePad}${nDpsPad}`;
+
+  const tomaDoc = (doc.customerTaxId || "").replace(/\D/g, "");
+  const docTag = tomaDoc.length === 14 ? "CNPJ" : "CPF";
   const discriminacao = doc.items
     .map(
       (item) =>
@@ -58,24 +69,40 @@ export function buildDpsXml(doc: FiscalDocument, environment: NfseEnvironment): 
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">`,
-    `  <infDPS Id="DPS${doc.municipalityCode}${String(doc.number).padStart(15, "0")}">`,
+    `  <infDPS Id="${idDps}">`,
     `    <tpAmb>${tpAmb}</tpAmb>`,
     `    <dhEmi>${doc.issueDate}T12:00:00-03:00</dhEmi>`,
     `    <verAplic>gestao-fiscal-1.0</verAplic>`,
-    `    <serie>1</serie>`,
+    `    <serie>${serieNum}</serie>`,
     `    <nDPS>${doc.number}</nDPS>`,
     `    <dCompet>${doc.issueDate}</dCompet>`,
+    `    <tpEmit>1</tpEmit>`,
+    `    <cLocEmi>${cLocEmi}</cLocEmi>`,
+    `    <prest>`,
+    `      <${prestTag}>${prestadorDoc}</${prestTag}>`,
+    `      <regTrib>`,
+    `        <opSimpNac>1</opSimpNac>`,
+    `        <regEspTrib>0</regEspTrib>`,
+    `      </regTrib>`,
+    `    </prest>`,
     `    <toma>`,
-    `      <${docTag}>${doc.customerTaxId}</${docTag}>`,
+    `      <${docTag}>${tomaDoc}</${docTag}>`,
     `      <xNome>${escapeXml(doc.customerName)}</xNome>`,
     `    </toma>`,
     `    <serv>`,
-    `      <locPrest><cLocPrestacao>${doc.municipalityCode}</cLocPrestacao></locPrest>`,
+    `      <locPrest><cLocPrestacao>${cLocEmi}</cLocPrestacao></locPrest>`,
     `      <cServ><cTribNac>${doc.serviceCode}</cTribNac><xDescServ>${escapeXml(discriminacao)}</xDescServ></cServ>`,
     `    </serv>`,
     `    <valores>`,
     `      <vServPrest><vServ>${(doc.subtotalCents / 100).toFixed(2)}</vServ></vServPrest>`,
-    `      <trib><tribMun><pAliq>${doc.taxRatePercent.toFixed(2)}</pAliq></tribMun></trib>`,
+    `      <trib>`,
+    `        <tribMun>`,
+    `          <tribISSQN>1</tribISSQN>`,
+    `          <tpRetISSQN>1</tpRetISSQN>`,
+    `          <pAliq>${doc.taxRatePercent.toFixed(2)}</pAliq>`,
+    `        </tribMun>`,
+    `        <totTrib><indTotTrib>0</indTotTrib></totTrib>`,
+    `      </trib>`,
     `    </valores>`,
     `  </infDPS>`,
     `</DPS>`,
