@@ -9,15 +9,19 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "openapi:export": "tsx scripts/export-openapi.ts",
-    "openapi:lint": "npx --yes @redocly/cli@latest lint docs/openapi.json"
+    "openapi:lint": "npx --yes @redocly/cli@latest lint docs/openapi.json",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "vercel-build": "npm run db:migrate && npm run build"
   },
   "dependencies": {
     "@hono/node-server": "^1.14.1",
     "@supabase/supabase-js": "^2.49.4",
-    "hono": "^4.7.7"
+    "hono": "^4.7.7",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2"
   }
