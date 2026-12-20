@@ -9,12 +9,36 @@ export type FiscalItem = {
   unitPriceCents: number;
 };
 
+export type Cliente = {
+  cnpj: string;
+  nome: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ClienteInput = {
+  cnpj: string;
+  nome: string;
+};
+
+export function validateClienteInput(input: ClienteInput): string | null {
+  const cnpj = (input.cnpj ?? "").replace(/\D/g, "");
+  if (cnpj.length !== 14) {
+    return "CNPJ deve ter 14 dígitos.";
+  }
+  if (!input.nome || input.nome.trim().length < 2) {
+    return "Informe o nome ou razão social do cliente.";
+  }
+  return null;
+}
+
 export type FiscalDocument = {
   id: string;
   number: number;
   environment: NfseEnvironmentName;
   customerName: string;
   customerTaxId: string;
+  clienteCnpj: string | null;
   municipalityCode: string;
   serviceCode: string;
   issueDate: string;

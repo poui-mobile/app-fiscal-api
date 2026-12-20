@@ -4,6 +4,7 @@ import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { NfseEnvironmentName } from "../nfse/environments.js";
+import { upsertCliente } from "./clientes-repository.js";
 import {
   calculateTotals,
   toCents,
@@ -22,6 +23,7 @@ type SupabaseRow = {
   ambiente: NfseEnvironmentName;
   cliente_nome: string;
   cliente_documento: string;
+  cliente_cnpj: string | null;
   codigo_municipio: string;
   codigo_servico: string;
   data_emissao: string;
@@ -63,6 +65,7 @@ function rowToDoc(row: SupabaseRow): FiscalDocument {
     environment: row.ambiente,
     customerName: row.cliente_nome,
     customerTaxId: row.cliente_documento,
+    clienteCnpj: row.cliente_cnpj ?? null,
     municipalityCode: row.codigo_municipio,
     serviceCode: row.codigo_servico,
     issueDate: row.data_emissao,
@@ -169,6 +172,12 @@ export async function createDocument(
   }));
   const totals = calculateTotals(items, input.taxRatePercent);
   const now = new Date().toISOString();
+  const cleanTaxId = input.customerTaxId.replace(/\D/g, "");
+  const clienteCnpj = cleanTaxId.length === 14 ? cleanTaxId : null;
+
+  if (clienteCnpj) {
+    await upsertCliente({ cnpj: clienteCnpj, nome: input.customerName.trim() });
+  }
 
   const supabase = getSupabaseClient();
   if (supabase) {
@@ -186,7 +195,8 @@ export async function createDocument(
         numero: nextNumber,
         ambiente: environment,
         cliente_nome: input.customerName.trim(),
-        cliente_documento: input.customerTaxId.replace(/\D/g, ""),
+        cliente_documento: cleanTaxId,
+        cliente_cnpj: clienteCnpj,
         codigo_municipio: (input.municipalityCode ?? "3550308").replace(/\D/g, ""),
         codigo_servico: (input.serviceCode ?? "010101").trim(),
         data_emissao: input.issueDate,
@@ -215,7 +225,8 @@ export async function createDocument(
       number: nextNumber,
       environment,
       customerName: input.customerName.trim(),
-      customerTaxId: input.customerTaxId.replace(/\D/g, ""),
+      customerTaxId: cleanTaxId,
+      clienteCnpj,
       municipalityCode: (input.municipalityCode ?? "3550308").replace(/\D/g, ""),
       serviceCode: (input.serviceCode ?? "010101").trim(),
       issueDate: input.issueDate,

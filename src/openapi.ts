@@ -32,6 +32,7 @@ export const openApiSpec = {
   tags: [
     { name: "Sistema", description: "Saúde da API e configuração" },
     { name: "Notas", description: "Ciclo de vida das notas fiscais" },
+    { name: "Clientes", description: "Cadastro de clientes (CNPJ e nome)" },
     { name: "NFS-e Nacional", description: "Consultas às APIs do Padrão Nacional" },
   ],
   paths: {
@@ -219,6 +220,107 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/clientes": {
+      get: {
+        tags: ["Clientes"],
+        summary: "Lista os clientes cadastrados",
+        operationId: "listClientes",
+        parameters: [
+          {
+            name: "search",
+            in: "query",
+            required: false,
+            description: "Busca por nome ou CNPJ",
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Lista de clientes",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ListaClientes" },
+              },
+            },
+          },
+        },
+      },
+      post: {
+        tags: ["Clientes"],
+        summary: "Cadastra um novo cliente",
+        operationId: "createCliente",
+        requestBody: jsonBody("#/components/schemas/NovoClienteRequest"),
+        responses: {
+          "201": {
+            description: "Cliente cadastrado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ClienteResposta" },
+              },
+            },
+          },
+          "400": errorResponse("CNPJ ou nome inválido"),
+          "409": errorResponse("CNPJ já cadastrado"),
+        },
+      },
+    },
+    "/api/clientes/{cnpj}": {
+      get: {
+        tags: ["Clientes"],
+        summary: "Consulta um cliente pelo CNPJ",
+        operationId: "getCliente",
+        parameters: [{ $ref: "#/components/parameters/ClienteCnpj" }],
+        responses: {
+          "200": {
+            description: "Cliente encontrado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ClienteResposta" },
+              },
+            },
+          },
+          "400": errorResponse("CNPJ inválido"),
+          "404": errorResponse("Cliente não encontrado"),
+        },
+      },
+      put: {
+        tags: ["Clientes"],
+        summary: "Atualiza o nome do cliente",
+        operationId: "updateCliente",
+        parameters: [{ $ref: "#/components/parameters/ClienteCnpj" }],
+        requestBody: jsonBody("#/components/schemas/AtualizarClienteRequest"),
+        responses: {
+          "200": {
+            description: "Cliente atualizado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ClienteResposta" },
+              },
+            },
+          },
+          "400": errorResponse("CNPJ ou nome inválido"),
+          "404": errorResponse("Cliente não encontrado"),
+        },
+      },
+      delete: {
+        tags: ["Clientes"],
+        summary: "Remove um cliente pelo CNPJ",
+        operationId: "deleteCliente",
+        parameters: [{ $ref: "#/components/parameters/ClienteCnpj" }],
+        responses: {
+          "200": {
+            description: "Cliente removido",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Sucesso" },
+              },
+            },
+          },
+          "400": errorResponse("CNPJ inválido"),
+          "404": errorResponse("Cliente não encontrado"),
+        },
+      },
+    },
     "/api/nfse/parametros/{codigoMunicipio}": {
       get: {
         tags: ["NFS-e Nacional"],
@@ -258,6 +360,13 @@ export const openApiSpec = {
         required: true,
         description: "Identificador da nota fiscal",
         schema: { type: "string", format: "uuid" },
+      },
+      ClienteCnpj: {
+        name: "cnpj",
+        in: "path",
+        required: true,
+        description: "CNPJ do cliente (14 dígitos)",
+        schema: { type: "string", pattern: "^\\d{14}$", example: "12345678000195" },
       },
     },
     schemas: {
@@ -422,6 +531,10 @@ export const openApiSpec = {
           environment: { type: "string", enum: ["homologacao", "producao"] },
           customerName: { type: "string" },
           customerTaxId: { type: "string", description: "Somente dígitos" },
+          clienteCnpj: {
+            type: ["string", "null"],
+            description: "CNPJ vinculado à tabela de clientes (quando tomador é PJ)",
+          },
           municipalityCode: { type: "string" },
           serviceCode: { type: "string" },
           issueDate: { type: "string", format: "date" },
@@ -529,6 +642,47 @@ export const openApiSpec = {
           modoSimulado: { type: "boolean" },
           endpointUtilizado: { type: "string", format: "uri" },
           dados: { description: "Dados retornados pela Sefin Nacional ou mensagem simulada" },
+        },
+      },
+      Cliente: {
+        type: "object",
+        required: ["cnpj", "nome", "createdAt", "updatedAt"],
+        properties: {
+          cnpj: { type: "string", pattern: "^\\d{14}$", example: "12345678000195" },
+          nome: { type: "string", example: "Empresa Exemplo LTDA" },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+      NovoClienteRequest: {
+        type: "object",
+        required: ["cnpj", "nome"],
+        properties: {
+          cnpj: { type: "string", example: "12.345.678/0001-95" },
+          nome: { type: "string", minLength: 2, example: "Empresa Exemplo LTDA" },
+        },
+      },
+      AtualizarClienteRequest: {
+        type: "object",
+        required: ["nome"],
+        properties: {
+          nome: { type: "string", minLength: 2, example: "Empresa Exemplo S/A" },
+        },
+      },
+      ListaClientes: {
+        type: "object",
+        required: ["items", "total"],
+        properties: {
+          items: { type: "array", items: { $ref: "#/components/schemas/Cliente" } },
+          total: { type: "integer" },
+        },
+      },
+      ClienteResposta: {
+        type: "object",
+        required: ["ok", "item"],
+        properties: {
+          ok: { type: "boolean", example: true },
+          item: { $ref: "#/components/schemas/Cliente" },
         },
       },
       Sucesso: {

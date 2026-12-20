@@ -14,6 +14,13 @@ import {
   type NfseEnvironment,
 } from "./nfse/environments.js";
 import {
+  createCliente,
+  deleteCliente,
+  findClienteByCnpj,
+  listClientes,
+  updateCliente,
+} from "./store/clientes-repository.js";
+import {
   createDocument,
   deleteDocument,
   findDocumentById,
@@ -21,7 +28,12 @@ import {
   listDocuments,
   updateDocument,
 } from "./store/repository.js";
-import { validateDocumentInput, type DocumentInput } from "./types.js";
+import {
+  validateClienteInput,
+  validateDocumentInput,
+  type ClienteInput,
+  type DocumentInput,
+} from "./types.js";
 import { openApiSpec } from "./openapi.js";
 
 const app = new Hono();
@@ -198,6 +210,79 @@ app.get("/api/nfse/parametros/:codigoMunicipio", async (c) => {
   } catch (error) {
     return c.json({ ok: false, error: (error as Error).message }, 502);
   }
+});
+
+app.get("/api/clientes", async (c) => {
+  const search = c.req.query("search");
+  const clientes = await listClientes(search);
+  return c.json({ items: clientes, total: clientes.length });
+});
+
+app.get("/api/clientes/:cnpj", async (c) => {
+  const cnpj = c.req.param("cnpj").replace(/\D/g, "");
+  if (cnpj.length !== 14) {
+    return c.json({ ok: false, error: "CNPJ deve ter 14 dígitos." }, 400);
+  }
+  const cliente = await findClienteByCnpj(cnpj);
+  if (!cliente) {
+    return c.json({ ok: false, error: "Cliente não encontrado." }, 404);
+  }
+  return c.json({ ok: true, item: cliente });
+});
+
+app.post("/api/clientes", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as ClienteInput | null;
+  if (!body) {
+    return c.json({ ok: false, error: "Payload JSON inválido." }, 400);
+  }
+  const validationError = validateClienteInput(body);
+  if (validationError) {
+    return c.json({ ok: false, error: validationError }, 400);
+  }
+
+  const existing = await findClienteByCnpj(body.cnpj);
+  if (existing) {
+    return c.json(
+      { ok: false, error: "Já existe um cliente cadastrado com este CNPJ." },
+      409,
+    );
+  }
+
+  const created = await createCliente(body);
+  return c.json({ ok: true, item: created }, 201);
+});
+
+app.put("/api/clientes/:cnpj", async (c) => {
+  const cnpj = c.req.param("cnpj").replace(/\D/g, "");
+  if (cnpj.length !== 14) {
+    return c.json({ ok: false, error: "CNPJ deve ter 14 dígitos." }, 400);
+  }
+  const body = (await c.req.json().catch(() => null)) as { nome?: string } | null;
+  if (!body?.nome || body.nome.trim().length < 2) {
+    return c.json(
+      { ok: false, error: "Informe o nome ou razão social do cliente." },
+      400,
+    );
+  }
+
+  const updated = await updateCliente(cnpj, body.nome);
+  if (!updated) {
+    return c.json({ ok: false, error: "Cliente não encontrado." }, 404);
+  }
+  return c.json({ ok: true, item: updated });
+});
+
+app.delete("/api/clientes/:cnpj", async (c) => {
+  const cnpj = c.req.param("cnpj").replace(/\D/g, "");
+  if (cnpj.length !== 14) {
+    return c.json({ ok: false, error: "CNPJ deve ter 14 dígitos." }, 400);
+  }
+  const existing = await findClienteByCnpj(cnpj);
+  if (!existing) {
+    return c.json({ ok: false, error: "Cliente não encontrado." }, 404);
+  }
+  await deleteCliente(cnpj);
+  return c.json({ ok: true });
 });
 
 app.get("/api/openapi.json", (c) => c.json(openApiSpec));
