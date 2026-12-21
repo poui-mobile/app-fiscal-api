@@ -4,7 +4,7 @@ import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { NfseEnvironmentName } from "../nfse/environments.js";
-import { upsertCliente } from "./clientes-repository.js";
+import { findClienteByCnpj, upsertCliente } from "./clientes-repository.js";
 import {
   calculateTotals,
   toCents,
@@ -410,6 +410,21 @@ export async function insertImportedDocuments(
   if (novas.length === 0) return { inseridas: 0, ignoradas };
 
   const now = new Date().toISOString();
+  for (const note of novas) {
+    if (!note.clienteCnpj) continue;
+    const existente = await findClienteByCnpj(note.clienteCnpj);
+    if (existente) continue;
+    await upsertCliente({
+      cnpj: note.clienteCnpj,
+      nome: note.customerName,
+      cep: note.customerPostalCode ?? undefined,
+      logradouro: note.customerStreet ?? undefined,
+      numero: note.customerNumber ?? undefined,
+      bairro: note.customerDistrict ?? undefined,
+      municipio: note.customerMunicipalityCode ?? undefined,
+    });
+  }
+
   const supabase = getSupabaseClient();
   if (supabase) {
     const rows = novas.map((note) => ({
