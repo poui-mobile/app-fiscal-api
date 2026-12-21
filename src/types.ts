@@ -106,6 +106,7 @@ export type FiscalDocument = {
   modoSimulado: boolean;
   motivoCancelamento: string | null;
   xmlTransmissao: string | null;
+  xmlRetorno: string | null;
   erroTransmissao: string | null;
   createdAt: string;
   updatedAt: string;

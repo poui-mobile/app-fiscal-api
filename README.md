@@ -9,7 +9,8 @@ Backend em TypeScript (Hono + Supabase) para gestão de notas fiscais com integr
 - `PUT /api/config/ambiente` — alterna entre `homologacao` e `producao` (exige `{ "ambiente": "producao", "confirmarProducao": true }`).
 - `GET /api/notas` — lista notas (`?status=`, `?search=`, `?page=` e `?pageSize=`). Sem página, retorna todos os registros.
 - `POST /api/notas` — cria nota em rascunho.
-- `POST /api/notas/:id/emitir` — gera DPS XML (gzip + base64) e emite via Sefin Nacional (`POST /nfse`), com fallback simulado quando não há certificado configurado. Se o envio falhar, o XML e o erro da tentativa ficam gravados na nota.
+- `POST /api/notas/:id/emitir` — gera DPS XML (gzip + base64) e emite via Sefin Nacional (`POST /nfse`), com fallback simulado quando não há certificado configurado. Se o envio falhar, o XML e o erro da tentativa ficam gravados na nota. O XML autorizado devolvido pela Sefin fica em `xml_retorno`.
+- `GET /api/notas/:id/danfse` — gera o PDF da DANFSE a partir de `xml_retorno`. Aceita `situacao=0` (válida), `1` (substituída) ou `2` (cancelada). Sem o parâmetro, nota cancelada usa `2`.
 - `POST /api/notas/:id/cancelar` — monta o XML `pedRegEvento` em UTF-8, assina o pedido e envia o evento de cancelamento (`POST /nfse/{chaveAcesso}/eventos`).
 - `DELETE /api/notas/:id` — exclui rascunho.
 - `GET /api/nfse/parametros/:codigoMunicipio` — consulta parâmetros de convênio municipal (`GET /parametros_municipais/{codigoMunicipio}/convenio`).

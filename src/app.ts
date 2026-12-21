@@ -4,9 +4,11 @@ import { cors } from "hono/cors";
 import {
   cancelarNfseNacional,
   consultarParametrosMunicipais,
+  consultarXmlRetornoNfse,
   emitirNfseNacional,
   NfseTransmissionError,
 } from "./nfse/client.js";
+import { gerarPdfDeXml } from "./danfse/index.js";
 import {
   findCodigoTributacao,
   listCodigosTributacao,
@@ -239,6 +241,7 @@ app.post("/api/notas/:id/emitir", async (c) => {
       protocolo: emission.protocolo,
       modoSimulado: emission.modoSimulado,
       xmlTransmissao: emission.xmlTransmissao,
+      xmlRetorno: emission.xmlRetorno,
       erroTransmissao: null,
     });
     return c.json({ ok: true, item: updated, emission });
@@ -295,6 +298,66 @@ app.post("/api/notas/:id/cancelar", async (c) => {
       protocolo: cancel.protocolo,
     });
     return c.json({ ok: true, item: updated, cancel });
+  } catch (error) {
+    return c.json({ ok: false, error: (error as Error).message }, 502);
+  }
+});
+
+app.get("/api/notas/:id/danfse", async (c) => {
+  const id = c.req.param("id");
+  const doc = await findDocumentById(id);
+  if (!doc) {
+    return c.json({ ok: false, error: "Nota não encontrada." }, 404);
+  }
+  if (doc.status !== "emitida" && doc.status !== "cancelada") {
+    return c.json(
+      { ok: false, error: "A DANFSE só pode ser impressa para nota emitida ou cancelada." },
+      400,
+    );
+  }
+
+  const situacaoParam = c.req.query("situacao");
+  const situacao =
+    situacaoParam === undefined || situacaoParam === ""
+      ? doc.status === "cancelada"
+        ? 2
+        : 0
+      : Number(situacaoParam);
+  if (situacao !== 0 && situacao !== 1 && situacao !== 2) {
+    return c.json(
+      { ok: false, error: "O parâmetro situacao deve ser 0, 1 ou 2." },
+      400,
+    );
+  }
+
+  try {
+    let xmlRetorno = doc.xmlRetorno?.trim() || "";
+    if (!xmlRetorno.includes("<NFSe")) {
+      if (doc.modoSimulado || !doc.chaveAcesso) {
+        return c.json(
+          {
+            ok: false,
+            error: "A nota não possui XML de retorno da transmissão para imprimir a DANFSE.",
+          },
+          400,
+        );
+      }
+      const environment =
+        NFSE_ENVIRONMENTS[doc.environment] ?? (await getActiveEnvironment());
+      xmlRetorno = await consultarXmlRetornoNfse(doc.chaveAcesso, environment);
+      await updateDocument(id, { xmlRetorno });
+    }
+
+    const pdf = await gerarPdfDeXml(xmlRetorno, { situacao });
+    const filename = `danfse-${String(doc.number).padStart(6, "0")}.pdf`;
+    return new Response(Buffer.from(pdf), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="${filename}"`,
+        "X-Danfse-Situacao": String(situacao),
+      },
+    });
   } catch (error) {
     return c.json({ ok: false, error: (error as Error).message }, 502);
   }

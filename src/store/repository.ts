@@ -45,6 +45,7 @@ type SupabaseRow = {
   modo_simulado: boolean;
   motivo_cancelamento: string | null;
   xml_transmissao: string | null;
+  xml_retorno?: string | null;
   erro_transmissao?: string | null;
   created_at: string;
   updated_at: string;
@@ -96,6 +97,7 @@ function rowToDoc(row: SupabaseRow): FiscalDocument {
     modoSimulado: row.modo_simulado,
     motivoCancelamento: row.motivo_cancelamento,
     xmlTransmissao: row.xml_transmissao ?? null,
+    xmlRetorno: row.xml_retorno ?? null,
     erroTransmissao: row.erro_transmissao ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -290,6 +292,7 @@ export async function createDocument(
       modoSimulado: false,
       motivoCancelamento: null,
       xmlTransmissao: null,
+      xmlRetorno: null,
       erroTransmissao: null,
       createdAt: now,
       updatedAt: now,
@@ -311,6 +314,7 @@ export async function updateDocument(
       | "modoSimulado"
       | "motivoCancelamento"
       | "xmlTransmissao"
+      | "xmlRetorno"
       | "erroTransmissao"
     >
   >,
@@ -330,6 +334,9 @@ export async function updateDocument(
     }
     if (patch.xmlTransmissao !== undefined) {
       dbPatch.xml_transmissao = patch.xmlTransmissao;
+    }
+    if (patch.xmlRetorno !== undefined) {
+      dbPatch.xml_retorno = patch.xmlRetorno;
     }
     if (patch.erroTransmissao !== undefined) {
       dbPatch.erro_transmissao = patch.erroTransmissao;

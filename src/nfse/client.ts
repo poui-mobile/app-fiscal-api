@@ -1,5 +1,5 @@
 import https from "node:https";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { randomBytes } from "node:crypto";
 
 import type { FiscalDocument } from "../types.js";
@@ -18,8 +18,25 @@ export type NfseEmissionResponse = {
   modoSimulado: boolean;
   endpointUtilizado: string;
   xmlTransmissao: string;
+  xmlRetorno: string | null;
   rawResponse?: unknown;
 };
+
+export function decodeNfseXmlGZipB64(value: string): string {
+  return gunzipSync(Buffer.from(value, "base64")).toString("utf8");
+}
+
+export function extractXmlRetorno(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const encoded = (data as Record<string, unknown>).nfseXmlGZipB64;
+  if (typeof encoded !== "string" || !encoded.trim()) return null;
+  try {
+    const xml = decodeNfseXmlGZipB64(encoded).trim();
+    return xml.includes("<NFSe") ? xml : null;
+  } catch {
+    return null;
+  }
+}
 
 export class NfseTransmissionError extends Error {
   readonly xmlTransmissao: string;
@@ -330,6 +347,7 @@ export async function emitirNfseNacional(
       modoSimulado: true,
       endpointUtilizado: endpoint,
       xmlTransmissao: dpsXml,
+      xmlRetorno: null,
     };
   }
 
@@ -353,12 +371,37 @@ export async function emitirNfseNacional(
       modoSimulado: false,
       endpointUtilizado: endpoint,
       xmlTransmissao: dpsXml,
+      xmlRetorno: extractXmlRetorno(data),
       rawResponse: data,
     };
   } catch (error) {
     if (error instanceof NfseTransmissionError) throw error;
     throw new NfseTransmissionError((error as Error).message, dpsXml);
   }
+}
+
+export async function consultarXmlRetornoNfse(
+  chaveAcesso: string,
+  environment: NfseEnvironment,
+): Promise<string> {
+  const chave = chaveAcesso.replace(/\D/g, "");
+  if (!/^\d{50}$/.test(chave)) {
+    throw new Error("A nota não possui chave de acesso de 50 dígitos para consultar o XML de retorno.");
+  }
+
+  const endpoint = buildNfseUrl(environment, "sefin", `/nfse/${chave}`);
+  const response = await requestWithMtls(endpoint, "GET");
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(
+      `Consulta da NFS-e retornou HTTP ${response.status}: ${JSON.stringify(response.data)}`,
+    );
+  }
+
+  const xml = extractXmlRetorno(response.data);
+  if (!xml) {
+    throw new Error("A consulta da NFS-e não retornou o XML autorizado.");
+  }
+  return xml;
 }
 
 export async function cancelarNfseNacional(

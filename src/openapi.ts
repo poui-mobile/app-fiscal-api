@@ -229,6 +229,38 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/notas/{id}/danfse": {
+      get: {
+        tags: ["Notas"],
+        summary: "Gera o PDF da DANFSE",
+        description:
+          "Gera a DANFSE a partir do XML de retorno da NFS-e. O parâmetro `situacao` aceita 0 (válida), 1 (substituída) e 2 (cancelada). Sem o parâmetro, nota cancelada usa 2.",
+        operationId: "imprimirDanfse",
+        parameters: [
+          { $ref: "#/components/parameters/NotaId" },
+          {
+            name: "situacao",
+            in: "query",
+            required: false,
+            schema: { type: "integer", enum: [0, 1, 2] },
+            description: "Situação impressa na DANFSE: 0 válida, 1 substituída, 2 cancelada",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "PDF da DANFSE",
+            content: {
+              "application/pdf": {
+                schema: { type: "string", format: "binary" },
+              },
+            },
+          },
+          "400": errorResponse("Nota sem XML de retorno ou situação inválida"),
+          "404": errorResponse("Nota não encontrada"),
+          "502": errorResponse("Falha ao obter o XML de retorno ou gerar a DANFSE"),
+        },
+      },
+    },
     "/api/notas/{id}": {
       delete: {
         tags: ["Notas"],
@@ -769,6 +801,10 @@ export const openApiSpec = {
           },
           motivoCancelamento: { type: ["string", "null"] },
           xmlTransmissao: { type: ["string", "null"] },
+          xmlRetorno: {
+            type: ["string", "null"],
+            description: "XML autorizado da NFS-e devolvido pela transmissão, usado na impressão da DANFSE",
+          },
           erroTransmissao: {
             type: ["string", "null"],
             description: "Erro da última tentativa de transmissão, armazenado como texto",
