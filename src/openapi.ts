@@ -229,6 +229,27 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/notas/recebidas": {
+      get: {
+        tags: ["Notas"],
+        summary: "Consulta NFS-e recebidas",
+        description:
+          "Consulta a distribuição de DF-e do ADN com o certificado digital ativo e retorna as notas em que o titular do certificado é o tomador.",
+        operationId: "listarNotasRecebidas",
+        responses: {
+          "200": {
+            description: "Notas recebidas localizadas",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ListaNotasRecebidas" },
+              },
+            },
+          },
+          "400": errorResponse("Certificado digital ativo não configurado"),
+          "502": errorResponse("Falha na consulta ao ADN"),
+        },
+      },
+    },
     "/api/notas/{id}/danfse": {
       get: {
         tags: ["Notas"],
@@ -811,6 +832,43 @@ export const openApiSpec = {
           },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+      NotaRecebida: {
+        type: "object",
+        required: [
+          "nsu",
+          "chaveAcesso",
+          "numero",
+          "dataEmissao",
+          "prestadorNome",
+          "prestadorDocumento",
+          "valor",
+          "status",
+          "xml",
+        ],
+        properties: {
+          nsu: { type: "integer" },
+          chaveAcesso: { type: "string" },
+          numero: { type: "string" },
+          dataEmissao: { type: "string" },
+          prestadorNome: { type: "string" },
+          prestadorDocumento: { type: "string" },
+          valor: { type: "number" },
+          status: { type: "string", enum: ["recebida", "cancelada"] },
+          xml: { type: "string" },
+        },
+      },
+      ListaNotasRecebidas: {
+        type: "object",
+        required: ["ok", "documentoCertificado", "ambiente", "ultimoNsu", "truncado", "items"],
+        properties: {
+          ok: { type: "boolean", example: true },
+          documentoCertificado: { type: "string" },
+          ambiente: { type: "string", enum: ["homologacao", "producao"] },
+          ultimoNsu: { type: "integer" },
+          truncado: { type: "boolean" },
+          items: { type: "array", items: { $ref: "#/components/schemas/NotaRecebida" } },
         },
       },
       ListaNotas: {

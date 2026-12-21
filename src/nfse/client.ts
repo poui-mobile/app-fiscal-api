@@ -272,7 +272,7 @@ export function isSimulationEnabled(): boolean {
   return process.env.NFSE_MODO_SIMULADO === "true";
 }
 
-async function requestWithMtls(
+export async function requestWithMtls(
   url: string,
   method: "GET" | "POST",
   body?: unknown,

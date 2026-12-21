@@ -9,6 +9,7 @@ import {
   NfseTransmissionError,
 } from "./nfse/client.js";
 import { gerarPdfDeXml } from "./danfse/index.js";
+import { consultarNotasRecebidas } from "./nfse/recebidas.js";
 import {
   findCodigoTributacao,
   listCodigosTributacao,
@@ -170,6 +171,18 @@ app.put("/api/config/ambiente", async (c) => {
     });
   } catch (error) {
     return c.json({ ok: false, error: (error as Error).message }, 400);
+  }
+});
+
+app.get("/api/notas/recebidas", async (c) => {
+  try {
+    const activeEnvironment = await getActiveEnvironment();
+    const consulta = await consultarNotasRecebidas(activeEnvironment);
+    return c.json({ ok: true, ...consulta });
+  } catch (error) {
+    const message = (error as Error).message;
+    const status = message.includes("certificado") ? 400 : 502;
+    return c.json({ ok: false, error: message }, status);
   }
 });
 
