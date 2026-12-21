@@ -1,5 +1,5 @@
 import https from "node:https";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync, inflateSync } from "node:zlib";
 import { randomBytes } from "node:crypto";
 
 import type { FiscalDocument } from "../types.js";
@@ -303,7 +303,18 @@ export async function requestWithMtls(
         const chunks: Buffer[] = [];
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
         res.on("end", () => {
-          const text = Buffer.concat(chunks).toString("utf8");
+          let raw = Buffer.concat(chunks);
+          const encoding = String(res.headers["content-encoding"] ?? "").toLowerCase();
+          try {
+            if (encoding.includes("gzip") || (raw.length > 2 && raw[0] === 0x1f && raw[1] === 0x8b)) {
+              raw = gunzipSync(raw);
+            } else if (encoding.includes("deflate")) {
+              raw = inflateSync(raw);
+            }
+          } catch {
+            // keep the original bytes when the body is not compressed
+          }
+          const text = raw.toString("utf8");
           let data: unknown = text;
           try {
             data = JSON.parse(text);

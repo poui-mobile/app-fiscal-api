@@ -26,7 +26,6 @@ export type ConsultaRecebidas = {
   ultimoNsu: number;
   truncado: boolean;
   items: NotaRecebida[];
-  diagnostico?: Record<string, unknown>;
 };
 
 function campo(origem: Record<string, unknown>, ...nomes: string[]): unknown {
@@ -172,7 +171,6 @@ export async function consultarNotasRecebidas(
   let ultimoNsu = 0;
   let truncado = false;
   let usarDocumentoDoCertificado = true;
-  let diagnostico: Record<string, unknown> | undefined;
 
   for (let lote = 0; lote < MAX_LOTES; lote += 1) {
     const base = `${buildNfseUrl(environment, "adn", `/DFe/${ultimoNsu}`)}?lote=true`;
@@ -193,21 +191,13 @@ export async function consultarNotasRecebidas(
       }
     }
 
-    if (!diagnostico) {
-      const corpo = response.data && typeof response.data === "object"
-        ? (response.data as Record<string, unknown>)
-        : {};
-      diagnostico = {
-        status: response.status,
-        processamento: processamentoDe(response.data),
-        chaves: Object.keys(corpo).slice(0, 12),
-        erros: errosDaResposta(response.data),
-        tipoCorpo: typeof response.data,
-        trecho: typeof response.data === "string" ? response.data.slice(0, 180) : undefined,
-      };
-    }
-
     if (semDocumentos(response.status, response.data)) break;
+
+    if (!response.data || typeof response.data !== "object") {
+      throw new Error(
+        `Consulta de notas recebidas retornou HTTP ${response.status} sem um JSON do ADN.`,
+      );
+    }
 
     if (rejeitada(response.status, response.data) || response.status < 200 || response.status >= 300) {
       const detalhe = errosDaResposta(response.data) || JSON.stringify(response.data);
@@ -216,7 +206,12 @@ export async function consultarNotasRecebidas(
 
     const data = (response.data ?? {}) as Record<string, unknown>;
     const documentos = campo(data, "LoteDFe", "loteDFe");
-    if (!Array.isArray(documentos) || documentos.length === 0) break;
+    if (!Array.isArray(documentos)) {
+      throw new Error(
+        `Resposta do ADN sem lote de documentos (${processamentoDe(data) || "sem status"}).`,
+      );
+    }
+    if (documentos.length === 0) break;
 
     let maiorNsu = ultimoNsu;
     const ultimoInformado = Number(campo(data, "UltimoNSU", "ultimoNSU", "ultNSU") ?? 0);
@@ -271,6 +266,5 @@ export async function consultarNotasRecebidas(
     ultimoNsu,
     truncado,
     items,
-    diagnostico,
   };
 }
