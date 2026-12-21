@@ -8,6 +8,7 @@ import {
   type NfseEnvironment,
   type NfseEnvironmentName,
 } from "../nfse/environments.js";
+import { findMunicipio } from "../nfse/municipios.js";
 
 const CONFIG_KEY = "ambiente_nfse";
 const MUNICIPIO_KEY = "municipio_padrao";
@@ -130,8 +131,8 @@ export async function saveDefaultMunicipalityCode(
   codigoMunicipio: string,
 ): Promise<string> {
   const clean = codigoMunicipio.replace(/\D/g, "").slice(0, 7);
-  if (!/^\d{7}$/.test(clean)) {
-    throw new Error("O código IBGE do município deve ter 7 dígitos.");
+  if (!findMunicipio(clean)) {
+    throw new Error("Selecione um município válido da tabela IBGE.");
   }
 
   const now = new Date().toISOString();

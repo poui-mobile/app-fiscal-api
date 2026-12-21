@@ -12,9 +12,24 @@ const DATA_FILE = process.env.VERCEL
 type ClienteRow = {
   cnpj: string;
   nome: string;
+  cep?: string | null;
+  logradouro?: string | null;
+  numero?: string | null;
+  bairro?: string | null;
+  municipio?: string | null;
   created_at: string;
   updated_at: string;
 };
+
+function addressFromInput(input: ClienteInput) {
+  return {
+    cep: (input.cep ?? "").replace(/\D/g, "") || null,
+    logradouro: input.logradouro?.trim() || null,
+    numero: input.numero?.trim() || null,
+    bairro: input.bairro?.trim() || null,
+    municipio: (input.municipio ?? "").replace(/\D/g, "") || null,
+  };
+}
 
 function getSupabaseClient(): SupabaseClient | null {
   const url = process.env.SUPABASE_URL?.trim();
@@ -33,6 +48,11 @@ function rowToCliente(row: ClienteRow): Cliente {
   return {
     cnpj: row.cnpj,
     nome: row.nome,
+    cep: row.cep ?? null,
+    logradouro: row.logradouro ?? null,
+    numero: row.numero ?? null,
+    bairro: row.bairro ?? null,
+    municipio: row.municipio ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -75,9 +95,16 @@ export async function listClientes(search?: string): Promise<Cliente[]> {
     if (error) throw new Error(`Erro Supabase: ${error.message}`);
     clientes = (data as ClienteRow[]).map(rowToCliente);
   } else {
-    clientes = (await readLocalAll()).sort((a, b) =>
-      a.nome.localeCompare(b.nome, "pt-BR"),
-    );
+    clientes = (await readLocalAll())
+      .map((cliente) => ({
+        ...cliente,
+        cep: cliente.cep ?? null,
+        logradouro: cliente.logradouro ?? null,
+        numero: cliente.numero ?? null,
+        bairro: cliente.bairro ?? null,
+        municipio: cliente.municipio ?? null,
+      }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   }
 
   if (search?.trim()) {
@@ -108,19 +135,29 @@ export async function findClienteByCnpj(cnpj: string): Promise<Cliente | null> {
   }
 
   const clientes = await readLocalAll();
-  return clientes.find((c) => c.cnpj === clean) ?? null;
+  const cliente = clientes.find((c) => c.cnpj === clean);
+  if (!cliente) return null;
+  return {
+    ...cliente,
+    cep: cliente.cep ?? null,
+    logradouro: cliente.logradouro ?? null,
+    numero: cliente.numero ?? null,
+    bairro: cliente.bairro ?? null,
+    municipio: cliente.municipio ?? null,
+  };
 }
 
 export async function createCliente(input: ClienteInput): Promise<Cliente> {
   const cnpj = input.cnpj.replace(/\D/g, "");
   const nome = input.nome.trim();
+  const address = addressFromInput(input);
   const now = new Date().toISOString();
   const supabase = getSupabaseClient();
 
   if (supabase) {
     const { data, error } = await supabase
       .from("clientes")
-      .insert({ cnpj, nome, created_at: now, updated_at: now })
+      .insert({ cnpj, nome, ...address, created_at: now, updated_at: now })
       .select("*")
       .single();
     if (error) throw new Error(`Erro Supabase: ${error.message}`);
@@ -132,7 +169,7 @@ export async function createCliente(input: ClienteInput): Promise<Cliente> {
     if (clientes.some((c) => c.cnpj === cnpj)) {
       throw new Error("Já existe um cliente cadastrado com este CNPJ.");
     }
-    const cliente: Cliente = { cnpj, nome, createdAt: now, updatedAt: now };
+    const cliente: Cliente = { cnpj, nome, ...address, createdAt: now, updatedAt: now };
     await writeLocalAll([...clientes, cliente]);
     return cliente;
   });
@@ -141,6 +178,7 @@ export async function createCliente(input: ClienteInput): Promise<Cliente> {
 export async function upsertCliente(input: ClienteInput): Promise<Cliente> {
   const cnpj = input.cnpj.replace(/\D/g, "");
   const nome = input.nome.trim();
+  const address = addressFromInput(input);
   const now = new Date().toISOString();
   const supabase = getSupabaseClient();
 
@@ -148,7 +186,7 @@ export async function upsertCliente(input: ClienteInput): Promise<Cliente> {
     const { data, error } = await supabase
       .from("clientes")
       .upsert(
-        { cnpj, nome, updated_at: now },
+        { cnpj, nome, ...address, updated_at: now },
         { onConflict: "cnpj", ignoreDuplicates: false },
       )
       .select("*")
@@ -161,11 +199,11 @@ export async function upsertCliente(input: ClienteInput): Promise<Cliente> {
     const clientes = await readLocalAll();
     const idx = clientes.findIndex((c) => c.cnpj === cnpj);
     if (idx >= 0) {
-      clientes[idx] = { ...clientes[idx], nome, updatedAt: now };
+      clientes[idx] = { ...clientes[idx], nome, ...address, updatedAt: now };
       await writeLocalAll(clientes);
       return clientes[idx];
     }
-    const cliente: Cliente = { cnpj, nome, createdAt: now, updatedAt: now };
+    const cliente: Cliente = { cnpj, nome, ...address, createdAt: now, updatedAt: now };
     await writeLocalAll([...clientes, cliente]);
     return cliente;
   });
@@ -173,17 +211,18 @@ export async function upsertCliente(input: ClienteInput): Promise<Cliente> {
 
 export async function updateCliente(
   cnpj: string,
-  nome: string,
+  input: Omit<ClienteInput, "cnpj">,
 ): Promise<Cliente | null> {
   const clean = cnpj.replace(/\D/g, "");
-  const trimmedName = nome.trim();
+  const trimmedName = input.nome.trim();
+  const address = addressFromInput({ ...input, cnpj: clean });
   const now = new Date().toISOString();
   const supabase = getSupabaseClient();
 
   if (supabase) {
     const { data, error } = await supabase
       .from("clientes")
-      .update({ nome: trimmedName, updated_at: now })
+      .update({ nome: trimmedName, ...address, updated_at: now })
       .eq("cnpj", clean)
       .select("*")
       .maybeSingle();
@@ -195,7 +234,7 @@ export async function updateCliente(
     const clientes = await readLocalAll();
     const idx = clientes.findIndex((c) => c.cnpj === clean);
     if (idx === -1) return null;
-    clientes[idx] = { ...clientes[idx], nome: trimmedName, updatedAt: now };
+    clientes[idx] = { ...clientes[idx], nome: trimmedName, ...address, updatedAt: now };
     await writeLocalAll(clientes);
     return clientes[idx];
   });

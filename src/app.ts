@@ -10,6 +10,8 @@ import {
   findCodigoTributacao,
   listCodigosTributacao,
 } from "./nfse/codigos-tributacao.js";
+import { findMunicipio, listMunicipios } from "./nfse/municipios.js";
+import { paginateItems } from "./pagination.js";
 import {
   hasCertificateConfigured,
   loadNfseEnvironment,
@@ -172,7 +174,18 @@ app.get("/api/notas", async (c) => {
   const status = c.req.query("status");
   const search = c.req.query("search");
   const notas = await listDocuments({ status, search });
-  return c.json({ items: notas, total: notas.length });
+  const page = paginateItems(notas, c.req.query("page"), c.req.query("pageSize"));
+  return c.json({
+    ...page,
+    summary: {
+      emitidas: notas.filter((nota) => nota.status === "emitida").length,
+      rascunhos: notas.filter((nota) => nota.status === "rascunho").length,
+      canceladas: notas.filter((nota) => nota.status === "cancelada").length,
+      totalEmitidoCents: notas
+        .filter((nota) => nota.status === "emitida")
+        .reduce((sum, nota) => sum + nota.totalCents, 0),
+    },
+  });
 });
 
 app.post("/api/notas", async (c) => {
@@ -239,6 +252,12 @@ app.post("/api/notas/:id/cancelar", async (c) => {
   };
   const justificativa =
     body.justificativa?.trim() || "Cancelamento solicitado pelo emitente.";
+  if (justificativa.length > 255) {
+    return c.json(
+      { ok: false, error: "A justificativa do cancelamento deve ter no máximo 255 caracteres." },
+      400,
+    );
+  }
 
   const doc = await findDocumentById(id);
   if (!doc) {
@@ -303,6 +322,22 @@ app.get("/api/nfse/codigos-tributacao/:codigo", (c) => {
   return c.json({ ok: true, item });
 });
 
+app.get("/api/nfse/municipios", (c) => {
+  const search = c.req.query("search");
+  const page = Number(c.req.query("page") ?? "1");
+  const pageSize = Number(c.req.query("pageSize") ?? "20");
+  const result = listMunicipios(search, page, pageSize);
+  return c.json(result);
+});
+
+app.get("/api/nfse/municipios/:codigo", (c) => {
+  const item = findMunicipio(c.req.param("codigo"));
+  if (!item) {
+    return c.json({ ok: false, error: "Município não encontrado na tabela IBGE." }, 404);
+  }
+  return c.json({ ok: true, item });
+});
+
 app.get("/api/nfse/parametros/:codigoMunicipio", async (c) => {
   const codigoMunicipio = c.req.param("codigoMunicipio");
   if (!/^\d{7}$/.test(codigoMunicipio)) {
@@ -326,7 +361,7 @@ app.get("/api/nfse/parametros/:codigoMunicipio", async (c) => {
 app.get("/api/clientes", async (c) => {
   const search = c.req.query("search");
   const clientes = await listClientes(search);
-  return c.json({ items: clientes, total: clientes.length });
+  return c.json(paginateItems(clientes, c.req.query("page"), c.req.query("pageSize")));
 });
 
 app.get("/api/clientes/:cnpj", async (c) => {
@@ -368,15 +403,16 @@ app.put("/api/clientes/:cnpj", async (c) => {
   if (cnpj.length !== 11 && cnpj.length !== 14) {
     return c.json({ ok: false, error: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido." }, 400);
   }
-  const body = (await c.req.json().catch(() => null)) as { nome?: string } | null;
-  if (!body?.nome || body.nome.trim().length < 2) {
-    return c.json(
-      { ok: false, error: "Informe o nome ou razão social do cliente." },
-      400,
-    );
+  const body = (await c.req.json().catch(() => null)) as ClienteInput | null;
+  if (!body) {
+    return c.json({ ok: false, error: "Payload JSON inválido." }, 400);
+  }
+  const validationError = validateClienteInput({ ...body, cnpj });
+  if (validationError) {
+    return c.json({ ok: false, error: validationError }, 400);
   }
 
-  const updated = await updateCliente(cnpj, body.nome);
+  const updated = await updateCliente(cnpj, body);
   if (!updated) {
     return c.json({ ok: false, error: "Cliente não encontrado." }, 404);
   }

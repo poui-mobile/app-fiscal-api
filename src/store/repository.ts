@@ -193,7 +193,15 @@ export async function createDocument(
     cleanTaxId.length === 11 || cleanTaxId.length === 14 ? cleanTaxId : null;
 
   if (clienteCnpj) {
-    await upsertCliente({ cnpj: clienteCnpj, nome: input.customerName.trim() });
+    await upsertCliente({
+      cnpj: clienteCnpj,
+      nome: input.customerName.trim(),
+      cep: input.customerPostalCode,
+      logradouro: input.customerStreet,
+      numero: input.customerNumber,
+      bairro: input.customerDistrict,
+      municipio: input.customerMunicipalityCode,
+    });
   }
 
   const supabase = getSupabaseClient();

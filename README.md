@@ -7,12 +7,15 @@ Backend em TypeScript (Hono + Supabase) para gestão de notas fiscais com integr
 - `GET /api/health` — status da API, modo de armazenamento (`supabase` ou `local`), ambiente ativo e status do certificado.
 - `GET /api/config` — ambiente NFS-e ativo e lista de ambientes disponíveis.
 - `PUT /api/config/ambiente` — alterna entre `homologacao` e `producao` (exige `{ "ambiente": "producao", "confirmarProducao": true }`).
-- `GET /api/notas` — lista notas (`?status=` e `?search=`).
+- `GET /api/notas` — lista notas (`?status=`, `?search=`, `?page=` e `?pageSize=`). Sem página, retorna todos os registros.
 - `POST /api/notas` — cria nota em rascunho.
 - `POST /api/notas/:id/emitir` — gera DPS XML (gzip + base64) e emite via Sefin Nacional (`POST /nfse`), com fallback simulado quando não há certificado configurado.
 - `POST /api/notas/:id/cancelar` — envia evento de cancelamento (`POST /nfse/{chaveAcesso}/eventos`).
 - `DELETE /api/notas/:id` — exclui rascunho.
 - `GET /api/nfse/parametros/:codigoMunicipio` — consulta parâmetros de convênio municipal (`GET /parametros_municipais/{codigoMunicipio}/convenio`).
+- `GET /api/nfse/municipios` — lista municípios IBGE (`?search=`, `?page=`, `?pageSize=`).
+- `GET /api/nfse/municipios/:codigo` — consulta um município pelo código IBGE.
+- `GET/POST/PUT /api/clientes` — cadastro com CEP, logradouro, número, bairro e município. A listagem aceita `?page=` e `?pageSize=`.
 
 ## Ambientes NFS-e Nacional
 
@@ -23,7 +26,7 @@ Backend em TypeScript (Hono + Supabase) para gestão de notas fiscais com integr
 
 ## Banco de dados (Supabase)
 
-Execute a migração em `supabase/migrations/001_create_nfse_tables.sql` no seu projeto Supabase e configure `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`. Sem essas variáveis, a API usa armazenamento local em `data/documents.json`.
+As migrações em `supabase/migrations/` são aplicadas no build da Vercel quando `DATABASE_URL` está configurada. Os campos de cadastro de clientes e notas usam `varchar` com o tamanho máximo do leiaute da NFS-e. Sem `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`, a API usa armazenamento local em `data/documents.json`.
 
 ## Como rodar
 

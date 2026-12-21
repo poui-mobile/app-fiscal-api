@@ -32,7 +32,7 @@ export const openApiSpec = {
   tags: [
     { name: "Sistema", description: "Saúde da API e configuração" },
     { name: "Notas", description: "Ciclo de vida das notas fiscais" },
-    { name: "Clientes", description: "Cadastro de clientes (CNPJ e nome)" },
+    { name: "Clientes", description: "Cadastro de clientes com endereço" },
     { name: "NFS-e Nacional", description: "Consultas às APIs do Padrão Nacional" },
   ],
   paths: {
@@ -114,6 +114,20 @@ export const openApiSpec = {
             description:
               "Busca por nome do tomador, CPF/CNPJ (apenas dígitos), número da nota ou chave de acesso.",
             schema: { type: "string" },
+          },
+          {
+            name: "page",
+            in: "query",
+            required: false,
+            description: "Página, a partir de 1. Sem `page` e `pageSize`, retorna todos os registros.",
+            schema: { type: "integer", minimum: 1 },
+          },
+          {
+            name: "pageSize",
+            in: "query",
+            required: false,
+            description: "Quantidade de registros por página. Padrão 10, máximo 100.",
+            schema: { type: "integer", minimum: 1, maximum: 100 },
           },
         ],
         responses: {
@@ -232,6 +246,20 @@ export const openApiSpec = {
             required: false,
             description: "Busca por nome ou CNPJ",
             schema: { type: "string" },
+          },
+          {
+            name: "page",
+            in: "query",
+            required: false,
+            description: "Página, a partir de 1. Sem `page` e `pageSize`, retorna todos os registros.",
+            schema: { type: "integer", minimum: 1 },
+          },
+          {
+            name: "pageSize",
+            in: "query",
+            required: false,
+            description: "Quantidade de registros por página. Padrão 10, máximo 100.",
+            schema: { type: "integer", minimum: 1, maximum: 100 },
           },
         ],
         responses: {
@@ -391,6 +419,88 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/nfse/municipios": {
+      get: {
+        tags: ["NFS-e Nacional"],
+        summary: "Lista os municípios IBGE",
+        description:
+          "Retorna os 5570 municípios do Anexo A da NFS-e Nacional. Use `search` para filtrar por código, nome ou UF.",
+        operationId: "listMunicipios",
+        parameters: [
+          {
+            name: "search",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+          },
+          {
+            name: "page",
+            in: "query",
+            required: false,
+            schema: { type: "integer", default: 1 },
+          },
+          {
+            name: "pageSize",
+            in: "query",
+            required: false,
+            schema: { type: "integer", default: 20 },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Lista paginada de municípios",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items", "total", "hasNext"],
+                  properties: {
+                    total: { type: "integer" },
+                    hasNext: { type: "boolean" },
+                    items: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/MunicipioIbge" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/nfse/municipios/{codigo}": {
+      get: {
+        tags: ["NFS-e Nacional"],
+        summary: "Consulta um município IBGE",
+        operationId: "getMunicipio",
+        parameters: [
+          {
+            name: "codigo",
+            in: "path",
+            required: true,
+            schema: { type: "string", example: "3547809" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Município encontrado",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    ok: { type: "boolean" },
+                    item: { $ref: "#/components/schemas/MunicipioIbge" },
+                  },
+                },
+              },
+            },
+          },
+          "404": errorResponse("Município não encontrado na tabela IBGE"),
+        },
+      },
+    },
     "/api/nfse/parametros/{codigoMunicipio}": {
       get: {
         tags: ["NFS-e Nacional"],
@@ -519,7 +629,7 @@ export const openApiSpec = {
         type: "object",
         required: ["description", "quantity", "unitPrice"],
         properties: {
-          description: { type: "string", example: "Consultoria mensal" },
+          description: { type: "string", maxLength: 2000, example: "Consultoria mensal" },
           quantity: { type: "number", exclusiveMinimum: 0, example: 2 },
           unitPrice: {
             type: "number",
@@ -536,6 +646,7 @@ export const openApiSpec = {
           customerName: {
             type: "string",
             minLength: 2,
+            maxLength: 300,
             description: "Nome ou razão social do tomador",
             example: "Maria Silva ME",
           },
@@ -559,14 +670,16 @@ export const openApiSpec = {
           },
           serviceDescription: {
             type: "string",
+            minLength: 5,
+            maxLength: 2000,
             description: "Descrição do serviço enviada em xDescServ",
             example: "Referente serviços prestados",
           },
-          customerPostalCode: { type: "string", example: "12230720" },
-          customerStreet: { type: "string", example: "Avenida Iguape" },
-          customerNumber: { type: "string", example: "330" },
-          customerDistrict: { type: "string", example: "Jardim Satélite" },
-          customerMunicipalityCode: { type: "string", example: "3549904" },
+          customerPostalCode: { type: "string", maxLength: 8, example: "12230720" },
+          customerStreet: { type: "string", maxLength: 255, example: "Avenida Iguape" },
+          customerNumber: { type: "string", maxLength: 60, example: "330" },
+          customerDistrict: { type: "string", maxLength: 60, example: "Jardim Satélite" },
+          customerMunicipalityCode: { type: "string", maxLength: 7, example: "3549904" },
           issueDate: {
             type: "string",
             format: "date",
@@ -645,10 +758,24 @@ export const openApiSpec = {
       },
       ListaNotas: {
         type: "object",
-        required: ["items", "total"],
+        required: ["items", "total", "page", "pageSize", "totalPages", "from", "to"],
         properties: {
           items: { type: "array", items: { $ref: "#/components/schemas/Nota" } },
           total: { type: "integer" },
+          page: { type: "integer", example: 1 },
+          pageSize: { type: "integer", example: 10 },
+          totalPages: { type: "integer", example: 3 },
+          from: { type: "integer", description: "Primeiro registro da página", example: 1 },
+          to: { type: "integer", description: "Último registro da página", example: 10 },
+          summary: {
+            type: "object",
+            properties: {
+              emitidas: { type: "integer" },
+              rascunhos: { type: "integer" },
+              canceladas: { type: "integer" },
+              totalEmitidoCents: { type: "integer" },
+            },
+          },
         },
       },
       NotaResposta: {
@@ -683,6 +810,7 @@ export const openApiSpec = {
         properties: {
           justificativa: {
             type: "string",
+            maxLength: 255,
             description: "Motivo do cancelamento (padrão: mensagem genérica)",
           },
         },
@@ -740,37 +868,67 @@ export const openApiSpec = {
           dados: { description: "Dados retornados pela Sefin Nacional ou mensagem simulada" },
         },
       },
+      MunicipioIbge: {
+        type: "object",
+        required: ["codigo", "nome", "uf", "ufNome"],
+        properties: {
+          codigo: { type: "string", maxLength: 7, example: "3547809" },
+          nome: { type: "string", example: "Santo André" },
+          uf: { type: "string", maxLength: 2, example: "SP" },
+          ufNome: { type: "string", example: "São Paulo" },
+        },
+      },
       Cliente: {
         type: "object",
         required: ["cnpj", "nome", "createdAt", "updatedAt"],
         properties: {
-          cnpj: { type: "string", pattern: "^\\d{14}$", example: "12345678000195" },
-          nome: { type: "string", example: "Empresa Exemplo LTDA" },
+          cnpj: { type: "string", maxLength: 14, example: "12345678000195" },
+          nome: { type: "string", maxLength: 300, example: "Empresa Exemplo LTDA" },
+          cep: { type: ["string", "null"], maxLength: 8, example: "09040010" },
+          logradouro: { type: ["string", "null"], maxLength: 255, example: "Rua das Figueiras" },
+          numero: { type: ["string", "null"], maxLength: 60, example: "100" },
+          bairro: { type: ["string", "null"], maxLength: 60, example: "Jardim" },
+          municipio: { type: ["string", "null"], maxLength: 7, example: "3547809" },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },
       },
       NovoClienteRequest: {
         type: "object",
-        required: ["cnpj", "nome"],
+        required: ["cnpj", "nome", "cep", "logradouro", "numero", "bairro", "municipio"],
         properties: {
-          cnpj: { type: "string", example: "12.345.678/0001-95" },
-          nome: { type: "string", minLength: 2, example: "Empresa Exemplo LTDA" },
+          cnpj: { type: "string", maxLength: 18, example: "12.345.678/0001-95" },
+          nome: { type: "string", minLength: 2, maxLength: 300, example: "Empresa Exemplo LTDA" },
+          cep: { type: "string", maxLength: 9, example: "09040-010" },
+          logradouro: { type: "string", maxLength: 255, example: "Rua das Figueiras" },
+          numero: { type: "string", maxLength: 60, example: "100" },
+          bairro: { type: "string", maxLength: 60, example: "Jardim" },
+          municipio: { type: "string", maxLength: 7, example: "3547809" },
         },
       },
       AtualizarClienteRequest: {
         type: "object",
-        required: ["nome"],
+        required: ["nome", "cep", "logradouro", "numero", "bairro", "municipio"],
         properties: {
-          nome: { type: "string", minLength: 2, example: "Empresa Exemplo S/A" },
+          nome: { type: "string", minLength: 2, maxLength: 300, example: "Empresa Exemplo S/A" },
+          cep: { type: "string", maxLength: 9, example: "09040-010" },
+          logradouro: { type: "string", maxLength: 255, example: "Rua das Figueiras" },
+          numero: { type: "string", maxLength: 60, example: "100" },
+          bairro: { type: "string", maxLength: 60, example: "Jardim" },
+          municipio: { type: "string", maxLength: 7, example: "3547809" },
         },
       },
       ListaClientes: {
         type: "object",
-        required: ["items", "total"],
+        required: ["items", "total", "page", "pageSize", "totalPages", "from", "to"],
         properties: {
           items: { type: "array", items: { $ref: "#/components/schemas/Cliente" } },
           total: { type: "integer" },
+          page: { type: "integer", example: 1 },
+          pageSize: { type: "integer", example: 10 },
+          totalPages: { type: "integer", example: 2 },
+          from: { type: "integer", example: 1 },
+          to: { type: "integer", example: 10 },
         },
       },
       ClienteResposta: {
