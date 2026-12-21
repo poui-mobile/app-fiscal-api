@@ -21,6 +21,16 @@ export type NfseEmissionResponse = {
   rawResponse?: unknown;
 };
 
+export class NfseTransmissionError extends Error {
+  readonly xmlTransmissao: string;
+
+  constructor(message: string, xmlTransmissao: string) {
+    super(message);
+    this.name = "NfseTransmissionError";
+    this.xmlTransmissao = xmlTransmissao;
+  }
+}
+
 export type NfseCancelResponse = {
   protocolo: string;
   modoSimulado: boolean;
@@ -36,6 +46,30 @@ export type MunicipalParamsResponse = {
   endpointUtilizado: string;
   dados: unknown;
 };
+
+function formatDhEmi(now = new Date()): string {
+  // Um minuto de margem evita E0008 quando o relógio do servidor está adiantado
+  // em relação ao processamento da Sefin Nacional.
+  const instant = new Date(now.getTime() - 60_000);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+    timeZoneName: "shortOffset",
+  }).formatToParts(instant);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  const offsetRaw = value("timeZoneName").replace("GMT", "") || "-3";
+  const sign = offsetRaw.startsWith("-") ? "-" : "+";
+  const [hours, minutes = "0"] = offsetRaw.replace(/^[+-]/, "").split(":");
+  const offset = `${sign}${hours.padStart(2, "0")}:${minutes.padStart(2, "0")}`;
+  return `${value("year")}-${value("month")}-${value("day")}T${value("hour")}:${value("minute")}:${value("second")}${offset}`;
+}
 
 function escapeXml(value: string) {
   return value
@@ -73,7 +107,7 @@ export function buildDpsXml(
     doc.items.map((item) => item.description.trim()).filter(Boolean).join("; ");
   const tomaCep = (doc.customerPostalCode ?? "").replace(/\D/g, "");
   const tomaMun = (doc.customerMunicipalityCode ?? cLocEmi).replace(/\D/g, "").padStart(7, "0").slice(0, 7);
-  const dhEmi = new Date().toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).replace(" ", "T") + "-03:00";
+  const dhEmi = formatDhEmi();
 
   const versao =
     process.env.NFSE_DPS_VERSAO?.trim() ||
@@ -225,26 +259,32 @@ export async function emitirNfseNacional(
     };
   }
 
-  const response = await requestWithMtls(endpoint, "POST", { dpsXmlGZipB64 });
-  if (response.status < 200 || response.status >= 300) {
-    throw new Error(
-      `API NFS-e Nacional retornou HTTP ${response.status}: ${JSON.stringify(response.data)}`,
-    );
-  }
+  try {
+    const response = await requestWithMtls(endpoint, "POST", { dpsXmlGZipB64 });
+    if (response.status < 200 || response.status >= 300) {
+      throw new NfseTransmissionError(
+        `API NFS-e Nacional retornou HTTP ${response.status}: ${JSON.stringify(response.data)}`,
+        dpsXml,
+      );
+    }
 
-  const data = response.data as Record<string, unknown>;
-  return {
-    chaveAcesso:
-      typeof data?.chaveAcesso === "string"
-        ? data.chaveAcesso
-        : generateSimulatedAccessKey(doc, environment),
-    protocolo:
-      typeof data?.idDps === "string" ? data.idDps : `SEFIN-${Date.now()}`,
-    modoSimulado: false,
-    endpointUtilizado: endpoint,
-    xmlTransmissao: dpsXml,
-    rawResponse: data,
-  };
+    const data = response.data as Record<string, unknown>;
+    return {
+      chaveAcesso:
+        typeof data?.chaveAcesso === "string"
+          ? data.chaveAcesso
+          : generateSimulatedAccessKey(doc, environment),
+      protocolo:
+        typeof data?.idDps === "string" ? data.idDps : `SEFIN-${Date.now()}`,
+      modoSimulado: false,
+      endpointUtilizado: endpoint,
+      xmlTransmissao: dpsXml,
+      rawResponse: data,
+    };
+  } catch (error) {
+    if (error instanceof NfseTransmissionError) throw error;
+    throw new NfseTransmissionError((error as Error).message, dpsXml);
+  }
 }
 
 export async function cancelarNfseNacional(

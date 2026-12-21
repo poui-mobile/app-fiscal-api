@@ -5,6 +5,7 @@ import {
   cancelarNfseNacional,
   consultarParametrosMunicipais,
   emitirNfseNacional,
+  NfseTransmissionError,
 } from "./nfse/client.js";
 import {
   findCodigoTributacao,
@@ -238,10 +239,18 @@ app.post("/api/notas/:id/emitir", async (c) => {
       protocolo: emission.protocolo,
       modoSimulado: emission.modoSimulado,
       xmlTransmissao: emission.xmlTransmissao,
+      erroTransmissao: null,
     });
     return c.json({ ok: true, item: updated, emission });
   } catch (error) {
-    return c.json({ ok: false, error: (error as Error).message }, 502);
+    const message = (error as Error).message;
+    const xmlTransmissao =
+      error instanceof NfseTransmissionError ? error.xmlTransmissao : null;
+    await updateDocument(id, {
+      erroTransmissao: message,
+      ...(xmlTransmissao ? { xmlTransmissao } : {}),
+    }).catch(() => undefined);
+    return c.json({ ok: false, error: message, xmlTransmissao, erroTransmissao: message }, 502);
   }
 });
 

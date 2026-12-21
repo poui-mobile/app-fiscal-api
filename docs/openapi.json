@@ -273,11 +273,36 @@
             }
           },
           "502": {
-            "description": "Falha na comunicação com a API NFS-e Nacional",
+            "description": "Falha na comunicação com a API NFS-e Nacional. O XML enviado é gravado na nota.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErroResposta"
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "error"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "xmlTransmissao": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "erroTransmissao": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -1323,6 +1348,19 @@
               "string",
               "null"
             ]
+          },
+          "xmlTransmissao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "erroTransmissao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Erro da última tentativa de transmissão, armazenado como texto"
           },
           "createdAt": {
             "type": "string",

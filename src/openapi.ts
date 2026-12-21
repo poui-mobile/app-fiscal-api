@@ -178,7 +178,23 @@ export const openApiSpec = {
           },
           "400": errorResponse("Nota não está em rascunho"),
           "404": errorResponse("Nota não encontrada"),
-          "502": errorResponse("Falha na comunicação com a API NFS-e Nacional"),
+          "502": {
+            description: "Falha na comunicação com a API NFS-e Nacional. O XML enviado é gravado na nota.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["ok", "error"],
+                  properties: {
+                    ok: { type: "boolean", example: false },
+                    error: { type: "string" },
+                    xmlTransmissao: { type: ["string", "null"] },
+                    erroTransmissao: { type: ["string", "null"] },
+                  },
+                },
+              },
+            },
+          },
         },
       },
     },
@@ -752,6 +768,11 @@ export const openApiSpec = {
             description: "Indica que a nota foi gerada sem comunicação real com a Sefin Nacional",
           },
           motivoCancelamento: { type: ["string", "null"] },
+          xmlTransmissao: { type: ["string", "null"] },
+          erroTransmissao: {
+            type: ["string", "null"],
+            description: "Erro da última tentativa de transmissão, armazenado como texto",
+          },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },
