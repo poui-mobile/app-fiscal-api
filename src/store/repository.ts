@@ -129,9 +129,36 @@ async function writeLocalAll(documents: FiscalDocument[]) {
   await fs.rename(tmpFile, DATA_FILE);
 }
 
+export type OrdenacaoNotas = "emissao_numero" | "numero";
+
+function numeroNota(value: number | string): number {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  const parsed = Number(digits);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function ordenarNotas<T extends { issueDate?: string; dataEmissao?: string; number?: number; numero?: string | number }>(
+  items: T[],
+  ordenacao: OrdenacaoNotas,
+): T[] {
+  return [...items].sort((a, b) => {
+    const numeroA = numeroNota(a.number ?? a.numero ?? 0);
+    const numeroB = numeroNota(b.number ?? b.numero ?? 0);
+    if (ordenacao === "emissao_numero") {
+      const dataA = a.issueDate ?? a.dataEmissao ?? "";
+      const dataB = b.issueDate ?? b.dataEmissao ?? "";
+      if (dataA !== dataB) return dataB.localeCompare(dataA);
+    }
+    return numeroB - numeroA;
+  });
+}
+
 export async function listDocuments(filters?: {
   status?: string;
   search?: string;
+  dataInicial?: string;
+  dataFinal?: string;
+  ordenacao?: OrdenacaoNotas;
 }): Promise<FiscalDocument[]> {
   const supabase = getSupabaseClient();
   let docs: FiscalDocument[];
@@ -162,7 +189,14 @@ export async function listDocuments(filters?: {
     );
   }
 
-  return docs;
+  if (filters?.dataInicial) {
+    docs = docs.filter((d) => d.issueDate >= filters.dataInicial!);
+  }
+  if (filters?.dataFinal) {
+    docs = docs.filter((d) => d.issueDate <= filters.dataFinal!);
+  }
+
+  return ordenarNotas(docs, filters?.ordenacao ?? "numero");
 }
 
 export async function findDocumentById(id: string): Promise<FiscalDocument | null> {
@@ -360,6 +394,73 @@ export async function updateDocument(
     docs[index] = { ...docs[index], ...patch, updatedAt: now };
     await writeLocalAll(docs);
     return docs[index];
+  });
+}
+
+export async function insertImportedDocuments(
+  notes: Array<Omit<FiscalDocument, "id" | "createdAt" | "updatedAt">>,
+): Promise<{ inseridas: number; ignoradas: number }> {
+  const existentes = new Set(
+    (await listDocuments())
+      .map((doc) => doc.chaveAcesso)
+      .filter((chave): chave is string => Boolean(chave)),
+  );
+  const novas = notes.filter((note) => note.chaveAcesso && !existentes.has(note.chaveAcesso));
+  const ignoradas = notes.length - novas.length;
+  if (novas.length === 0) return { inseridas: 0, ignoradas };
+
+  const now = new Date().toISOString();
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const rows = novas.map((note) => ({
+      numero: note.number,
+      serie: note.serie,
+      ambiente: note.environment,
+      cliente_nome: note.customerName,
+      cliente_documento: note.customerTaxId,
+      cliente_cnpj: note.clienteCnpj,
+      codigo_municipio: note.municipalityCode,
+      codigo_servico: note.serviceCode,
+      descricao_servico: note.serviceDescription,
+      tomador_cep: note.customerPostalCode,
+      tomador_logradouro: note.customerStreet,
+      tomador_numero: note.customerNumber,
+      tomador_bairro: note.customerDistrict,
+      tomador_municipio: note.customerMunicipalityCode,
+      data_emissao: note.issueDate,
+      itens: note.items,
+      aliquota_percent: note.taxRatePercent,
+      subtotal_cents: note.subtotalCents,
+      imposto_cents: note.taxCents,
+      total_cents: note.totalCents,
+      status: note.status,
+      chave_acesso: note.chaveAcesso,
+      protocolo: note.protocolo,
+      modo_simulado: false,
+      motivo_cancelamento: note.motivoCancelamento,
+      xml_transmissao: note.xmlTransmissao,
+      xml_retorno: note.xmlRetorno,
+      erro_transmissao: null,
+      created_at: now,
+      updated_at: now,
+    }));
+    const { error } = await supabase.from("notas_fiscais").insert(rows);
+    if (error) throw new Error(`Erro Supabase: ${error.message}`);
+    return { inseridas: novas.length, ignoradas };
+  }
+
+  return withWriteLock(async () => {
+    const docs = await readLocalAll();
+    const atuais = new Set(docs.map((doc) => doc.chaveAcesso).filter(Boolean));
+    const inserir = novas.filter((note) => note.chaveAcesso && !atuais.has(note.chaveAcesso));
+    const gravadas: FiscalDocument[] = inserir.map((note) => ({
+      ...note,
+      id: randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+    }));
+    await writeLocalAll([...docs, ...gravadas]);
+    return { inseridas: gravadas.length, ignoradas: notes.length - gravadas.length };
   });
 }
 

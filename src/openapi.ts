@@ -116,6 +116,28 @@ export const openApiSpec = {
             schema: { type: "string" },
           },
           {
+            name: "dataInicial",
+            in: "query",
+            required: false,
+            description: "Data inicial de emissão, inclusive, no formato AAAA-MM-DD.",
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "dataFinal",
+            in: "query",
+            required: false,
+            description: "Data final de emissão, inclusive, no formato AAAA-MM-DD.",
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "ordenacao",
+            in: "query",
+            required: false,
+            description:
+              "Ordenação da lista. `emissao_numero` ordena por data de emissão e número, ambos decrescentes. `numero` ordena só pelo número, decrescente. O padrão é `numero`.",
+            schema: { type: "string", enum: ["emissao_numero", "numero"], default: "numero" },
+          },
+          {
             name: "page",
             in: "query",
             required: false,
@@ -131,6 +153,7 @@ export const openApiSpec = {
           },
         ],
         responses: {
+          "400": errorResponse("Datas inválidas ou intervalo invertido"),
           "200": {
             description: "Lista de notas, da mais recente para a mais antiga",
             content: {
@@ -226,6 +249,27 @@ export const openApiSpec = {
           "400": errorResponse("Nota não está emitida"),
           "404": errorResponse("Nota não encontrada"),
           "502": errorResponse("Falha na comunicação com a API NFS-e Nacional"),
+        },
+      },
+    },
+    "/api/notas/carregar-api": {
+      post: {
+        tags: ["Notas"],
+        summary: "Carrega as notas emitidas do ADN",
+        description:
+          "Lê no ADN, com o certificado ativo e o ambiente configurado, as NFS-e em que o titular do certificado é o prestador e insere na tabela de notas fiscais as chaves que ainda não existem.",
+        operationId: "carregarNotasEmitidas",
+        responses: {
+          "200": {
+            description: "Notas emitidas carregadas",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CargaNotasEmitidas" },
+              },
+            },
+          },
+          "400": errorResponse("Certificado digital ativo não configurado"),
+          "502": errorResponse("Falha na consulta ao ADN"),
         },
       },
     },
@@ -857,6 +901,20 @@ export const openApiSpec = {
           valor: { type: "number" },
           status: { type: "string", enum: ["recebida", "cancelada"] },
           xml: { type: "string" },
+        },
+      },
+      CargaNotasEmitidas: {
+        type: "object",
+        required: ["ok", "ambiente", "documentoCertificado", "lidas", "inseridas", "ignoradas", "ultimoNsu", "truncado"],
+        properties: {
+          ok: { type: "boolean", example: true },
+          ambiente: { type: "string", enum: ["homologacao", "producao"] },
+          documentoCertificado: { type: "string" },
+          lidas: { type: "integer" },
+          inseridas: { type: "integer" },
+          ignoradas: { type: "integer" },
+          ultimoNsu: { type: "integer" },
+          truncado: { type: "boolean" },
         },
       },
       ListaNotasRecebidas: {

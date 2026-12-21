@@ -10,6 +10,7 @@ import {
 } from "./nfse/client.js";
 import { gerarPdfDeXml } from "./danfse/index.js";
 import { consultarNotasRecebidas } from "./nfse/recebidas.js";
+import { consultarNotasEmitidas } from "./nfse/emitidas.js";
 import {
   findCodigoTributacao,
   listCodigosTributacao,
@@ -46,6 +47,7 @@ import {
   deleteDocument,
   findDocumentById,
   getStorageMode,
+  insertImportedDocuments,
   listDocuments,
   updateDocument,
 } from "./store/repository.js";
@@ -174,6 +176,28 @@ app.put("/api/config/ambiente", async (c) => {
   }
 });
 
+app.post("/api/notas/carregar-api", async (c) => {
+  try {
+    const activeEnvironment = await getActiveEnvironment();
+    const consulta = await consultarNotasEmitidas(activeEnvironment);
+    const resultado = await insertImportedDocuments(consulta.items);
+    return c.json({
+      ok: true,
+      ambiente: consulta.ambiente,
+      documentoCertificado: consulta.documentoCertificado,
+      lidas: consulta.items.length,
+      inseridas: resultado.inseridas,
+      ignoradas: resultado.ignoradas,
+      ultimoNsu: consulta.ultimoNsu,
+      truncado: consulta.truncado,
+    });
+  } catch (error) {
+    const message = (error as Error).message;
+    const status = message.includes("certificado") ? 400 : 502;
+    return c.json({ ok: false, error: message }, status);
+  }
+});
+
 app.get("/api/notas/recebidas", async (c) => {
   try {
     const activeEnvironment = await getActiveEnvironment();
@@ -186,10 +210,25 @@ app.get("/api/notas/recebidas", async (c) => {
   }
 });
 
+function dataIso(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  if (!text) return undefined;
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+}
+
 app.get("/api/notas", async (c) => {
   const status = c.req.query("status");
   const search = c.req.query("search");
-  const notas = await listDocuments({ status, search });
+  const dataInicial = dataIso(c.req.query("dataInicial"));
+  const dataFinal = dataIso(c.req.query("dataFinal"));
+  const ordenacao = c.req.query("ordenacao") === "emissao_numero" ? "emissao_numero" : "numero";
+  if (dataInicial === "" || dataFinal === "") {
+    return c.json({ ok: false, error: "Informe as datas no formato AAAA-MM-DD." }, 400);
+  }
+  if (dataInicial && dataFinal && dataInicial > dataFinal) {
+    return c.json({ ok: false, error: "A data inicial não pode ser posterior à data final." }, 400);
+  }
+  const notas = await listDocuments({ status, search, dataInicial, dataFinal, ordenacao });
   const page = paginateItems(notas, c.req.query("page"), c.req.query("pageSize"));
   return c.json({
     ...page,
