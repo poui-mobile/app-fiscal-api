@@ -71,6 +71,9 @@ function formatDhEmi(now = new Date()): string {
   return `${value("year")}-${value("month")}-${value("day")}T${value("hour")}:${value("minute")}:${value("second")}${offset}`;
 }
 
+const XML_DECLARATION = `<?xml version="1.0" encoding="UTF-8"?>`;
+const EVENTO_CANCELAMENTO = "101101";
+
 function escapeXml(value: string) {
   return value
     .replaceAll("&", "&amp;")
@@ -78,6 +81,77 @@ function escapeXml(value: string) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
+}
+
+export function withUtf8XmlDeclaration(xml: string): string {
+  const withoutBom = xml.replace(/^\uFEFF/, "");
+  const withoutDeclaration = withoutBom.replace(/^\s*<\?xml[^?]*\?>\s*/i, "");
+  return `${XML_DECLARATION}\n${withoutDeclaration}`;
+}
+
+export function encodeXmlUtf8(xml: string): Buffer {
+  return Buffer.from(withUtf8XmlDeclaration(xml), "utf8");
+}
+
+function resolveAutorEvento(documentoAutor?: string | null): {
+  tag: "CNPJAutor" | "CPFAutor";
+  value: string;
+} {
+  const digits = (documentoAutor || process.env.NFSE_PRESTADOR_CNPJ || "").replace(
+    /\D/g,
+    "",
+  );
+  if (digits.length === 11) return { tag: "CPFAutor", value: digits };
+  if (digits.length === 14) return { tag: "CNPJAutor", value: digits };
+  throw new Error(
+    "Não foi possível identificar o CNPJ ou CPF do autor do cancelamento.",
+  );
+}
+
+export function buildPedRegEventoCancelamentoXml(input: {
+  chaveAcesso: string;
+  justificativa: string;
+  environment: NfseEnvironment;
+  documentoAutor?: string | null;
+  dhEvento?: string;
+}): string {
+  const chave = input.chaveAcesso.replace(/\D/g, "");
+  if (!/^\d{50}$/.test(chave)) {
+    throw new Error(
+      "A nota não possui chave de acesso de 50 dígitos para cancelamento.",
+    );
+  }
+
+  const motivo = input.justificativa.trim();
+  if (motivo.length < 15 || motivo.length > 255) {
+    throw new Error(
+      "A justificativa do cancelamento deve ter entre 15 e 255 caracteres.",
+    );
+  }
+
+  const autor = resolveAutorEvento(input.documentoAutor);
+  const tpAmb = input.environment.isProduction ? "1" : "2";
+  const idPedReg = `PRE${chave}${EVENTO_CANCELAMENTO}`;
+  const dhEvento = input.dhEvento ?? formatDhEmi();
+
+  return withUtf8XmlDeclaration(
+    [
+      `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">`,
+      `  <infPedReg Id="${idPedReg}">`,
+      `    <tpAmb>${tpAmb}</tpAmb>`,
+      `    <verAplic>gestao-fiscal-1.0</verAplic>`,
+      `    <dhEvento>${dhEvento}</dhEvento>`,
+      `    <${autor.tag}>${autor.value}</${autor.tag}>`,
+      `    <chNFSe>${chave}</chNFSe>`,
+      `    <e101101>`,
+      `      <xDesc>Cancelamento de NFS-e</xDesc>`,
+      `      <cMotivo>1</cMotivo>`,
+      `      <xMotivo>${escapeXml(motivo)}</xMotivo>`,
+      `    </e101101>`,
+      `  </infPedReg>`,
+      `</pedRegEvento>`,
+    ].join("\n"),
+  );
 }
 
 export function buildDpsXml(
@@ -247,7 +321,7 @@ export async function emitirNfseNacional(
   const dpsXml = credentials
     ? signInfElement(unsignedXml, "infDPS", credentials)
     : unsignedXml;
-  const dpsXmlGZipB64 = gzipSync(Buffer.from(dpsXml, "utf8")).toString("base64");
+  const dpsXmlGZipB64 = gzipSync(encodeXmlUtf8(dpsXml)).toString("base64");
 
   if (isSimulationEnabled()) {
     return {
@@ -292,8 +366,12 @@ export async function cancelarNfseNacional(
   environment: NfseEnvironment,
   justificativa: string,
 ): Promise<NfseCancelResponse> {
-  const chave = doc.chaveAcesso ?? generateSimulatedAccessKey(doc, environment);
-  const endpoint = buildNfseUrl(environment, "sefin", `/nfse/${chave}/eventos`);
+  const chave = (doc.chaveAcesso ?? "").replace(/\D/g, "");
+  const endpoint = buildNfseUrl(
+    environment,
+    "sefin",
+    `/nfse/${chave || generateSimulatedAccessKey(doc, environment)}/eventos`,
+  );
 
   if (isSimulationEnabled()) {
     return {
@@ -303,13 +381,22 @@ export async function cancelarNfseNacional(
     };
   }
 
-  const versao =
-    process.env.NFSE_DPS_VERSAO?.trim() ||
-    (environment.isProduction ? "1.01" : "1.02");
-  const pedidoXml = `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}"><infPedReg><chNFSe>${chave}</chNFSe><e101101><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>1</cMotivo><xMotivo>${escapeXml(justificativa)}</xMotivo></e101101></infPedReg></pedRegEvento>`;
-  const pedidoRegistroEventoXmlGZipB64 = gzipSync(
-    Buffer.from(pedidoXml, "utf8"),
-  ).toString("base64");
+  const cert = await getActiveCertificado();
+  const credentials = cert
+    ? extractPfxCredentials(cert.pfxBase64, cert.senha)
+    : null;
+  const unsignedXml = buildPedRegEventoCancelamentoXml({
+    chaveAcesso: chave,
+    justificativa,
+    environment,
+    documentoAutor: credentials?.cnpjFromCert,
+  });
+  const pedidoXml = credentials
+    ? withUtf8XmlDeclaration(signInfElement(unsignedXml, "infPedReg", credentials))
+    : unsignedXml;
+  const pedidoRegistroEventoXmlGZipB64 = gzipSync(encodeXmlUtf8(pedidoXml)).toString(
+    "base64",
+  );
 
   const response = await requestWithMtls(endpoint, "POST", {
     pedidoRegistroEventoXmlGZipB64,

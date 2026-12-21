@@ -261,9 +261,12 @@ app.post("/api/notas/:id/cancelar", async (c) => {
   };
   const justificativa =
     body.justificativa?.trim() || "Cancelamento solicitado pelo emitente.";
-  if (justificativa.length > 255) {
+  if (justificativa.length < 15 || justificativa.length > 255) {
     return c.json(
-      { ok: false, error: "A justificativa do cancelamento deve ter no máximo 255 caracteres." },
+      {
+        ok: false,
+        error: "A justificativa do cancelamento deve ter entre 15 e 255 caracteres.",
+      },
       400,
     );
   }

@@ -203,7 +203,7 @@ export const openApiSpec = {
         tags: ["Notas"],
         summary: "Cancela uma nota emitida",
         description:
-          "Envia o evento de cancelamento para `POST /nfse/{chaveAcesso}/eventos` da Sefin Nacional.",
+          "Monta o XML `pedRegEvento` em UTF-8, assina `infPedReg` e envia o evento de cancelamento para `POST /nfse/{chaveAcesso}/eventos` da Sefin Nacional.",
         operationId: "cancelarNota",
         parameters: [{ $ref: "#/components/parameters/NotaId" }],
         requestBody: {
@@ -831,8 +831,9 @@ export const openApiSpec = {
         properties: {
           justificativa: {
             type: "string",
+            minLength: 15,
             maxLength: 255,
-            description: "Motivo do cancelamento (padrão: mensagem genérica)",
+            description: "Motivo do cancelamento, de 15 a 255 caracteres (padrão: mensagem genérica)",
           },
         },
       },

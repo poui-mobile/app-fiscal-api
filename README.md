@@ -10,7 +10,7 @@ Backend em TypeScript (Hono + Supabase) para gestão de notas fiscais com integr
 - `GET /api/notas` — lista notas (`?status=`, `?search=`, `?page=` e `?pageSize=`). Sem página, retorna todos os registros.
 - `POST /api/notas` — cria nota em rascunho.
 - `POST /api/notas/:id/emitir` — gera DPS XML (gzip + base64) e emite via Sefin Nacional (`POST /nfse`), com fallback simulado quando não há certificado configurado. Se o envio falhar, o XML e o erro da tentativa ficam gravados na nota.
-- `POST /api/notas/:id/cancelar` — envia evento de cancelamento (`POST /nfse/{chaveAcesso}/eventos`).
+- `POST /api/notas/:id/cancelar` — monta o XML `pedRegEvento` em UTF-8, assina o pedido e envia o evento de cancelamento (`POST /nfse/{chaveAcesso}/eventos`).
 - `DELETE /api/notas/:id` — exclui rascunho.
 - `GET /api/nfse/parametros/:codigoMunicipio` — consulta parâmetros de convênio municipal (`GET /parametros_municipais/{codigoMunicipio}/convenio`).
 - `GET /api/nfse/municipios` — lista municípios IBGE (`?search=`, `?page=`, `?pageSize=`).
