@@ -159,6 +159,7 @@ export async function listDocuments(filters?: {
   dataInicial?: string;
   dataFinal?: string;
   ordenacao?: OrdenacaoNotas;
+  environment?: string;
 }): Promise<FiscalDocument[]> {
   const supabase = getSupabaseClient();
   let docs: FiscalDocument[];
@@ -172,6 +173,10 @@ export async function listDocuments(filters?: {
     docs = (data as SupabaseRow[]).map(rowToDoc);
   } else {
     docs = (await readLocalAll()).sort((a, b) => b.number - a.number);
+  }
+
+  if (filters?.environment) {
+    docs = docs.filter((d) => d.environment === filters.environment);
   }
 
   if (filters?.status && filters.status !== "todas") {

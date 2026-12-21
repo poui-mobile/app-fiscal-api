@@ -95,6 +95,7 @@ export const openApiSpec = {
       get: {
         tags: ["Notas"],
         summary: "Lista as notas fiscais",
+        description: "Retorna somente as notas do ambiente NFS-e selecionado no momento.",
         operationId: "listNotas",
         parameters: [
           {

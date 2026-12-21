@@ -228,7 +228,15 @@ app.get("/api/notas", async (c) => {
   if (dataInicial && dataFinal && dataInicial > dataFinal) {
     return c.json({ ok: false, error: "A data inicial não pode ser posterior à data final." }, 400);
   }
-  const notas = await listDocuments({ status, search, dataInicial, dataFinal, ordenacao });
+  const activeEnvironment = await getActiveEnvironment();
+  const notas = await listDocuments({
+    status,
+    search,
+    dataInicial,
+    dataFinal,
+    ordenacao,
+    environment: activeEnvironment.name,
+  });
   const page = paginateItems(notas, c.req.query("page"), c.req.query("pageSize"));
   return c.json({
     ...page,

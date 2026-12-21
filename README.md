@@ -7,7 +7,7 @@ Backend em TypeScript (Hono + Supabase) para gestão de notas fiscais com integr
 - `GET /api/health` — status da API, modo de armazenamento (`supabase` ou `local`), ambiente ativo e status do certificado.
 - `GET /api/config` — ambiente NFS-e ativo e lista de ambientes disponíveis.
 - `PUT /api/config/ambiente` — alterna entre `homologacao` e `producao` (exige `{ "ambiente": "producao", "confirmarProducao": true }`).
-- `GET /api/notas` — lista notas (`?status=`, `?search=`, `?dataInicial=`, `?dataFinal=`, `?ordenacao=emissao_numero|numero`, `?page=` e `?pageSize=`). Sem página, retorna todos os registros.
+- `GET /api/notas` — lista as notas do ambiente selecionado (`?status=`, `?search=`, `?dataInicial=`, `?dataFinal=`, `?ordenacao=emissao_numero|numero`, `?page=` e `?pageSize=`). Sem página, retorna todos os registros desse ambiente.
 - `GET /api/notas/recebidas` — consulta no ADN, com o certificado ativo, as NFS-e em que o titular do certificado figura como tomador.
 - `POST /api/notas/carregar-api` — lê no ADN as NFS-e emitidas pelo titular do certificado no ambiente configurado e insere na tabela as chaves que ainda não existem.
 - `POST /api/notas` — cria nota em rascunho.
