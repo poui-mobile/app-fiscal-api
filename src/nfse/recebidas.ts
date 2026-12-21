@@ -26,6 +26,7 @@ export type ConsultaRecebidas = {
   ultimoNsu: number;
   truncado: boolean;
   items: NotaRecebida[];
+  diagnostico?: Record<string, unknown>;
 };
 
 function campo(origem: Record<string, unknown>, ...nomes: string[]): unknown {
@@ -171,6 +172,7 @@ export async function consultarNotasRecebidas(
   let ultimoNsu = 0;
   let truncado = false;
   let usarDocumentoDoCertificado = true;
+  let diagnostico: Record<string, unknown> | undefined;
 
   for (let lote = 0; lote < MAX_LOTES; lote += 1) {
     const base = `${buildNfseUrl(environment, "adn", `/DFe/${ultimoNsu}`)}?lote=true`;
@@ -189,6 +191,20 @@ export async function consultarNotasRecebidas(
         response = semParametro;
         usarDocumentoDoCertificado = false;
       }
+    }
+
+    if (!diagnostico) {
+      const corpo = response.data && typeof response.data === "object"
+        ? (response.data as Record<string, unknown>)
+        : {};
+      diagnostico = {
+        status: response.status,
+        processamento: processamentoDe(response.data),
+        chaves: Object.keys(corpo).slice(0, 12),
+        erros: errosDaResposta(response.data),
+        tipoCorpo: typeof response.data,
+        trecho: typeof response.data === "string" ? response.data.slice(0, 180) : undefined,
+      };
     }
 
     if (semDocumentos(response.status, response.data)) break;
@@ -255,5 +271,6 @@ export async function consultarNotasRecebidas(
     ultimoNsu,
     truncado,
     items,
+    diagnostico,
   };
 }
