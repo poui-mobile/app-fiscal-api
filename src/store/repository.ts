@@ -27,6 +27,12 @@ type SupabaseRow = {
   cliente_cnpj: string | null;
   codigo_municipio: string;
   codigo_servico: string;
+  descricao_servico?: string | null;
+  tomador_cep?: string | null;
+  tomador_logradouro?: string | null;
+  tomador_numero?: string | null;
+  tomador_bairro?: string | null;
+  tomador_municipio?: string | null;
   data_emissao: string;
   itens: FiscalDocument["items"];
   aliquota_percent: number;
@@ -71,6 +77,12 @@ function rowToDoc(row: SupabaseRow): FiscalDocument {
     clienteCnpj: row.cliente_cnpj ?? null,
     municipalityCode: row.codigo_municipio,
     serviceCode: row.codigo_servico,
+    serviceDescription: row.descricao_servico ?? null,
+    customerPostalCode: row.tomador_cep ?? null,
+    customerStreet: row.tomador_logradouro ?? null,
+    customerNumber: row.tomador_numero ?? null,
+    customerDistrict: row.tomador_bairro ?? null,
+    customerMunicipalityCode: row.tomador_municipio ?? null,
     issueDate: row.data_emissao,
     items: row.itens ?? [],
     taxRatePercent: Number(row.aliquota_percent),
@@ -208,8 +220,14 @@ export async function createDocument(
         cliente_nome: input.customerName.trim(),
         cliente_documento: cleanTaxId,
         cliente_cnpj: clienteCnpj,
-        codigo_municipio: (input.municipalityCode ?? "3550308").replace(/\D/g, ""),
-        codigo_servico: (input.serviceCode ?? "010101").trim(),
+        codigo_municipio: (input.municipalityCode ?? "3547809").replace(/\D/g, ""),
+        codigo_servico: (input.serviceCode ?? "").replace(/\D/g, "").padStart(6, "0"),
+        descricao_servico: input.serviceDescription?.trim() || null,
+        tomador_cep: (input.customerPostalCode ?? "").replace(/\D/g, "") || null,
+        tomador_logradouro: input.customerStreet?.trim() || null,
+        tomador_numero: input.customerNumber?.trim() || null,
+        tomador_bairro: input.customerDistrict?.trim() || null,
+        tomador_municipio: (input.customerMunicipalityCode ?? "").replace(/\D/g, "") || null,
         data_emissao: input.issueDate,
         itens: items,
         aliquota_percent: input.taxRatePercent,
@@ -245,7 +263,13 @@ export async function createDocument(
       customerTaxId: cleanTaxId,
       clienteCnpj,
       municipalityCode: (input.municipalityCode ?? "3547809").replace(/\D/g, ""),
-      serviceCode: (input.serviceCode ?? "010101").trim(),
+      serviceCode: (input.serviceCode ?? "").replace(/\D/g, "").padStart(6, "0"),
+      serviceDescription: input.serviceDescription?.trim() || null,
+      customerPostalCode: (input.customerPostalCode ?? "").replace(/\D/g, "") || null,
+      customerStreet: input.customerStreet?.trim() || null,
+      customerNumber: input.customerNumber?.trim() || null,
+      customerDistrict: input.customerDistrict?.trim() || null,
+      customerMunicipalityCode: (input.customerMunicipalityCode ?? "").replace(/\D/g, "") || null,
       issueDate: input.issueDate,
       items,
       taxRatePercent: input.taxRatePercent,

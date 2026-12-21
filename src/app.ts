@@ -7,6 +7,10 @@ import {
   emitirNfseNacional,
 } from "./nfse/client.js";
 import {
+  findCodigoTributacao,
+  listCodigosTributacao,
+} from "./nfse/codigos-tributacao.js";
+import {
   hasCertificateConfigured,
   loadNfseEnvironment,
   NFSE_ENVIRONMENTS,
@@ -280,6 +284,23 @@ app.delete("/api/notas/:id", async (c) => {
 
   await deleteDocument(id);
   return c.json({ ok: true });
+});
+
+app.get("/api/nfse/codigos-tributacao", (c) => {
+  const search = c.req.query("search");
+  const items = listCodigosTributacao(search);
+  return c.json({ items, total: items.length });
+});
+
+app.get("/api/nfse/codigos-tributacao/:codigo", (c) => {
+  const item = findCodigoTributacao(c.req.param("codigo"));
+  if (!item) {
+    return c.json(
+      { ok: false, error: "Código de tributação nacional não encontrado na lista oficial." },
+      404,
+    );
+  }
+  return c.json({ ok: true, item });
 });
 
 app.get("/api/nfse/parametros/:codigoMunicipio", async (c) => {

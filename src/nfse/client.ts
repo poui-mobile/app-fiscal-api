@@ -68,12 +68,12 @@ export function buildDpsXml(
 
   const tomaDoc = (doc.customerTaxId || "").replace(/\D/g, "");
   const docTag = tomaDoc.length === 14 ? "CNPJ" : "CPF";
-  const discriminacao = doc.items
-    .map(
-      (item) =>
-        `${item.description} (${item.quantity}x R$ ${(item.unitPriceCents / 100).toFixed(2)})`,
-    )
-    .join("; ");
+  const discriminacao =
+    doc.serviceDescription?.trim() ||
+    doc.items.map((item) => item.description.trim()).filter(Boolean).join("; ");
+  const tomaCep = (doc.customerPostalCode ?? "").replace(/\D/g, "");
+  const tomaMun = (doc.customerMunicipalityCode ?? cLocEmi).replace(/\D/g, "").padStart(7, "0").slice(0, 7);
+  const dhEmi = new Date().toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).replace(" ", "T") + "-03:00";
 
   const versao =
     process.env.NFSE_DPS_VERSAO?.trim() ||
@@ -84,9 +84,9 @@ export function buildDpsXml(
     `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}">`,
     `  <infDPS Id="${idDps}">`,
     `    <tpAmb>${tpAmb}</tpAmb>`,
-    `    <dhEmi>${doc.issueDate}T12:00:00-03:00</dhEmi>`,
+    `    <dhEmi>${dhEmi}</dhEmi>`,
     `    <verAplic>gestao-fiscal-1.0</verAplic>`,
-    `    <serie>${serieNum}</serie>`,
+    `    <serie>${seriePad}</serie>`,
     `    <nDPS>${doc.number}</nDPS>`,
     `    <dCompet>${doc.issueDate}</dCompet>`,
     `    <tpEmit>1</tpEmit>`,
@@ -95,13 +95,23 @@ export function buildDpsXml(
     `    <prest>`,
     `      <${prestTag}>${prestadorDoc}</${prestTag}>`,
     `      <regTrib>`,
-    `        <opSimpNac>1</opSimpNac>`,
+    `        <opSimpNac>3</opSimpNac>`,
+    `        <regApTribSN>1</regApTribSN>`,
     `        <regEspTrib>0</regEspTrib>`,
     `      </regTrib>`,
     `    </prest>`,
     `    <toma>`,
     `      <${docTag}>${tomaDoc}</${docTag}>`,
     `      <xNome>${escapeXml(doc.customerName)}</xNome>`,
+    `      <end>`,
+    `        <endNac>`,
+    `          <cMun>${tomaMun}</cMun>`,
+    `          <CEP>${tomaCep}</CEP>`,
+    `        </endNac>`,
+    `        <xLgr>${escapeXml(doc.customerStreet ?? "")}</xLgr>`,
+    `        <nro>${escapeXml(doc.customerNumber ?? "")}</nro>`,
+    `        <xBairro>${escapeXml(doc.customerDistrict ?? "")}</xBairro>`,
+    `      </end>`,
     `    </toma>`,
     ...(versao === "1.02" ? [`    <indDest>0</indDest>`] : []),
     `    <serv>`,
@@ -114,9 +124,8 @@ export function buildDpsXml(
     `        <tribMun>`,
     `          <tribISSQN>1</tribISSQN>`,
     `          <tpRetISSQN>1</tpRetISSQN>`,
-    `          <pAliq>${doc.taxRatePercent.toFixed(2)}</pAliq>`,
     `        </tribMun>`,
-    `        <totTrib><indTotTrib>0</indTotTrib></totTrib>`,
+    `        <totTrib><pTotTribSN>0.00</pTotTribSN></totTrib>`,
     `      </trib>`,
     `    </valores>`,
     `  </infDPS>`,

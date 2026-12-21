@@ -321,6 +321,76 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/nfse/codigos-tributacao": {
+      get: {
+        tags: ["NFS-e Nacional"],
+        summary: "Lista os códigos de tributação nacional",
+        description:
+          "Retorna os 338 códigos oficiais `cTribNac` do Anexo B da NFS-e Nacional. Use `search` para filtrar por código ou descrição.",
+        operationId: "listCodigosTributacao",
+        parameters: [
+          {
+            name: "search",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+            description: "Filtro por código, item da LC 116 ou descrição",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Lista de códigos",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items", "total"],
+                  properties: {
+                    total: { type: "integer" },
+                    items: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/CodigoTributacaoNacional" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/nfse/codigos-tributacao/{codigo}": {
+      get: {
+        tags: ["NFS-e Nacional"],
+        summary: "Consulta um código de tributação nacional",
+        operationId: "getCodigoTributacao",
+        parameters: [
+          {
+            name: "codigo",
+            in: "path",
+            required: true,
+            schema: { type: "string", example: "010101" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Código encontrado",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    ok: { type: "boolean" },
+                    item: { $ref: "#/components/schemas/CodigoTributacaoNacional" },
+                  },
+                },
+              },
+            },
+          },
+          "404": errorResponse("Código de tributação nacional não encontrado"),
+        },
+      },
+    },
     "/api/nfse/parametros/{codigoMunicipio}": {
       get: {
         tags: ["NFS-e Nacional"],
@@ -477,14 +547,26 @@ export const openApiSpec = {
           municipalityCode: {
             type: "string",
             pattern: "^\\d{7}$",
-            default: "3550308",
+            default: "3547809",
             description: "Código IBGE do município prestador",
           },
           serviceCode: {
             type: "string",
-            default: "010101",
-            description: "Código de tributação nacional do serviço",
+            pattern: "^\\d{6}$",
+            example: "010101",
+            description:
+              "Código de tributação nacional (cTribNac) da lista oficial Anexo B da NFS-e. Consulte `GET /api/nfse/codigos-tributacao`.",
           },
+          serviceDescription: {
+            type: "string",
+            description: "Descrição do serviço enviada em xDescServ",
+            example: "Referente serviços prestados",
+          },
+          customerPostalCode: { type: "string", example: "12230720" },
+          customerStreet: { type: "string", example: "Avenida Iguape" },
+          customerNumber: { type: "string", example: "330" },
+          customerDistrict: { type: "string", example: "Jardim Satélite" },
+          customerMunicipalityCode: { type: "string", example: "3549904" },
           issueDate: {
             type: "string",
             format: "date",
@@ -620,6 +702,20 @@ export const openApiSpec = {
               endpointUtilizado: { type: "string", format: "uri" },
               rawResponse: {},
             },
+          },
+        },
+      },
+      CodigoTributacaoNacional: {
+        type: "object",
+        required: ["codigo", "item", "subitem", "desdobro", "descricao"],
+        properties: {
+          codigo: { type: "string", pattern: "^\\d{6}$", example: "010101" },
+          item: { type: "string", example: "01" },
+          subitem: { type: "string", example: "01" },
+          desdobro: { type: "string", example: "01" },
+          descricao: {
+            type: "string",
+            example: "Análise e desenvolvimento de sistemas.",
           },
         },
       },
